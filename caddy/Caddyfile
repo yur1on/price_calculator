@@ -1,4 +1,5 @@
-:80 {
+
+tehsfera.by {
   encode gzip zstd
 
   handle_path /static/* {
@@ -13,7 +14,39 @@
     header Cache-Control "public, max-age=86400, immutable"
   }
 
-  reverse_proxy web:8000
+  reverse_proxy tehsfera-web-1:8000
 }
 
+www.tehsfera.by {
+  redir https://tehsfera.by{uri} permanent
+}
 
+pay.tehsfera.by {
+  encode gzip zstd
+  reverse_proxy tg_monitor_web:8000
+}
+
+yanina-beauty.by, www.yanina-beauty.by {
+  encode gzip zstd
+
+  handle_path /static/* {
+    root * /srv/yanina-static
+    file_server
+    header Cache-Control "public, max-age=604800, immutable"
+  }
+
+  handle_path /media/* {
+    root * /srv/yanina-media
+    file_server
+    header Cache-Control "public, max-age=86400, immutable"
+  }
+
+  reverse_proxy yanina-beauty-web-1:8000
+}
+
+# AVTOMOD — автомастерская
+avtomod.by {
+  encode gzip zstd
+
+  reverse_proxy avtomod_web:8000
+}

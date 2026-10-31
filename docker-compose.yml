@@ -75,7 +75,7 @@ services:
       - "80:80"
       - "443:443"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro
       - staticfiles:/srv/static:ro
       - ./media:/srv/media:ro
       - /var/lib/docker/volumes/yanina-beauty_static_volume/_data:/srv/yanina-static:ro
