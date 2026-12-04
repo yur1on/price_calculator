@@ -45,6 +45,8 @@ ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1
 
 # Базовый URL сайта (для ссылок в уведомлениях)
 SITE_URL = os.getenv("SITE_URL", "").rstrip("/")
+YANDEX_METRIKA_ENABLED = os.getenv("YANDEX_METRIKA_ENABLED", "0").lower() in ("1", "true", "yes")
+YANDEX_METRIKA_ID = int(os.getenv("YANDEX_METRIKA_ID", "114868943"))
 
 # CSRF trusted origins (должны быть полными origin с протоколом)
 _csrf_from_env = [o.strip() for o in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
@@ -108,6 +110,7 @@ TEMPLATES = [
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
                 "accounts.context_processors.account_access",
+                "repairs.context_processors.public_metrika",
             ],
         },
     },

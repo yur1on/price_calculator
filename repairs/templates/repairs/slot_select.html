@@ -230,6 +230,9 @@
   document.addEventListener('DOMContentLoaded', () => {
     updateMoreButtons();
     updateCellHeights();
+    if (typeof window.tehsferaMetrikaGoal === 'function') {
+      window.tehsferaMetrikaGoal('booking_calendar_open');
+    }
   });
   window.addEventListener('resize', () => {
     updateMoreButtons();

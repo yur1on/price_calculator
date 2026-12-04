@@ -96,7 +96,7 @@
   }
 </style>
 
-<div class="page-wrap">
+<div class="page-wrap ym-hide-content">
   <!-- Успех -->
   <div class="success-banner">
     <span class="success-icon" aria-hidden="true">
@@ -199,7 +199,7 @@
 </div>
 
 <!-- Данные для шеринга/календаря -->
-<div id="shareData"
+<div id="shareData" class="ym-hide-content"
      data-url="{{ request.build_absolute_uri }}"
      data-model="{{ appointment.phone_model.brand.name }} {{ appointment.phone_model.name }}"
      data-repair="{{ appointment.repair_type.name }}"
@@ -338,4 +338,20 @@ END:VCALENDAR`;
   }
 })();
 </script>
+{% if yandex_metrika_id %}
+<script>
+  (function() {
+    // This template is rendered only after a valid server-side booking token.
+    // Mark before sending, so refreshing this tab cannot count the same booking twice.
+    try {
+      var key = 'tehsfera:booking-goal:{{ appointment.id }}';
+      if (sessionStorage.getItem(key)) return;
+      sessionStorage.setItem(key, '1');
+      if (typeof window.tehsferaMetrikaGoal === 'function') {
+        window.tehsferaMetrikaGoal('repair_booking_success');
+      }
+    } catch (e) { /* If storage is unavailable, skip the goal to avoid duplicates. */ }
+  })();
+</script>
+{% endif %}
 {% endblock %}

@@ -5,13 +5,52 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
 
+  <script>
+    // Keep booking tokens, search text and other query parameters out of analytics.
+    window.tehsferaAnalyticsPageUrl = location.origin +
+      (/^\/repairs\/success\/\d+\/$/.test(location.pathname) ? '/repairs/success/' : location.pathname);
+    try {
+      var analyticsReferrer = new URL(document.referrer);
+      window.tehsferaAnalyticsReferrer = /^https?:$/.test(analyticsReferrer.protocol) ? analyticsReferrer.origin : '';
+    } catch (e) {
+      window.tehsferaAnalyticsReferrer = '';
+    }
+  </script>
+
+  {% if yandex_metrika_id %}
+  <!-- Yandex.Metrika counter: public routes only, enabled explicitly by environment. -->
+  <script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,k.referrerPolicy='no-referrer',a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id={{ yandex_metrika_id }}', 'ym');
+
+    ym({{ yandex_metrika_id }}, 'init', {
+      ssr:true, webvisor:false, clickmap:false, ecommerce:false,
+      referrer:window.tehsferaAnalyticsReferrer,
+      url:window.tehsferaAnalyticsPageUrl,
+      accurateTrackBounce:true, trackLinks:false
+    });
+    window.tehsferaMetrikaGoal = function(name) {
+      try { if (typeof window.ym === 'function') window.ym({{ yandex_metrika_id }}, 'reachGoal', name); }
+      catch (e) { /* Analytics must never interrupt the site. */ }
+    };
+  </script>
+  <!-- /Yandex.Metrika counter -->
+  {% endif %}
+
   <!-- Google tag (gtag.js) — ставим в <head> -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-M282MHD2L0"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
     function gtag(){dataLayer.push(arguments);}
     gtag('js', new Date());
-    gtag('config', 'G-M282MHD2L0');
+    gtag('config', 'G-M282MHD2L0', {
+      page_location: window.tehsferaAnalyticsPageUrl,
+      page_referrer: window.tehsferaAnalyticsReferrer
+    });
   </script>
 
   <!-- Font Awesome -->
@@ -607,6 +646,9 @@
 </head>
 
 <body>
+  {% if yandex_metrika_id %}
+  <noscript><div><img src="https://mc.yandex.ru/watch/{{ yandex_metrika_id }}" referrerpolicy="no-referrer" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+  {% endif %}
   <header>
     <div class="wrap">
       <div class="row">
@@ -796,5 +838,22 @@
       });
     })();
   </script>
+  {% if yandex_metrika_id %}
+  <script>
+    document.addEventListener('click', function(event) {
+      var link = event.target.closest && event.target.closest('a[href]');
+      if (!link) return;
+      try {
+        var target = new URL(link.getAttribute('href'), location.href);
+        if (target.protocol === 'tel:') {
+          window.tehsferaMetrikaGoal('phone_click');
+        } else if (['t.me', 'telegram.me', 'wa.me', 'api.whatsapp.com', 'web.whatsapp.com'].includes(target.hostname) ||
+                   ['tg:', 'viber:'].includes(target.protocol)) {
+          window.tehsferaMetrikaGoal('messenger_click');
+        }
+      } catch (e) { /* Never block navigation. */ }
+    }, {passive:true});
+  </script>
+  {% endif %}
 </body>
 </html>
