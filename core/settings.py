@@ -18,7 +18,7 @@ mimetypes.add_type("image/svg+xml", ".svg", strict=True)
 # ──────────────────────────────────────────────────────────────
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-# Опционально подхватываем .env локально (в Docker переменные уже передаются из env_file)
+# Опционально подхватываем .env локально
 try:
     from dotenv import load_dotenv  # type: ignore
     load_dotenv(BASE_DIR / ".env")
@@ -36,20 +36,53 @@ WORKSHOP_DEFAULT_RESERVE_MINUTES = int(os.getenv("WORKSHOP_DEFAULT_RESERVE_MINUT
 
 # Режим отладки
 # DEBUG = os.getenv("DJANGO_DEBUG", "true").lower() == "true"
+
 # Режим отладки продакшен
 DEBUG = os.getenv("DJANGO_DEBUG", "false").lower() == "true"
 
 # Разрешённые хосты
-
-ALLOWED_HOSTS = [h.strip() for h in os.getenv("DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost").split(",") if h.strip()]
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.getenv(
+        "DJANGO_ALLOWED_HOSTS", "127.0.0.1,localhost"
+    ).split(",")
+    if h.strip()
+]
 
 # Базовый URL сайта (для ссылок в уведомлениях)
 SITE_URL = os.getenv("SITE_URL", "").rstrip("/")
-YANDEX_METRIKA_ENABLED = os.getenv("YANDEX_METRIKA_ENABLED", "0").lower() in ("1", "true", "yes")
-YANDEX_METRIKA_ID = int(os.getenv("YANDEX_METRIKA_ID", "114868943"))
+
+# ──────────────────────────────────────────────────────────────
+# ЯНДЕКС МЕТРИКА
+# ──────────────────────────────────────────────────────────────
+
+YANDEX_METRIKA_ENABLED = os.getenv(
+    "YANDEX_METRIKA_ENABLED", "0"
+).strip().lower() in ("1", "true", "yes")
+
+# Безопасная обработка ID счётчика.
+# Некорректные настройки отключают Метрику,
+# но не препятствуют запуску Django.
+try:
+    YANDEX_METRIKA_ID = int(
+        os.getenv("YANDEX_METRIKA_ID", "").strip()
+    )
+
+    if YANDEX_METRIKA_ID <= 0:
+        YANDEX_METRIKA_ID = 0
+        YANDEX_METRIKA_ENABLED = False
+
+except (ValueError, TypeError):
+    YANDEX_METRIKA_ID = 0
+    YANDEX_METRIKA_ENABLED = False
 
 # CSRF trusted origins (должны быть полными origin с протоколом)
-_csrf_from_env = [o.strip() for o in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",") if o.strip()]
+_csrf_from_env = [
+    o.strip()
+    for o in os.getenv("DJANGO_CSRF_TRUSTED_ORIGINS", "").split(",")
+    if o.strip()
+]
+
 if _csrf_from_env:
     CSRF_TRUSTED_ORIGINS = _csrf_from_env
 elif SITE_URL.startswith(("http://", "https://")):
@@ -86,7 +119,7 @@ INSTALLED_APPS = [
 # ──────────────────────────────────────────────────────────────
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",  # ← сразу после SecurityMiddleware
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.locale.LocaleMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -121,11 +154,12 @@ WSGI_APPLICATION = "core.wsgi.application"
 # ──────────────────────────────────────────────────────────────
 # БАЗА ДАННЫХ
 # ──────────────────────────────────────────────────────────────
-# По умолчанию используем PostgreSQL; хост по умолчанию — "db" (как в docker-compose).
+# По умолчанию используем PostgreSQL;
+# хост по умолчанию — "db" (как в docker-compose).
 DB_NAME = os.getenv("DB_NAME")
 DB_USER = os.getenv("DB_USER")
 DB_PASSWORD = os.getenv("DB_PASSWORD")
-DB_HOST = os.getenv("DB_HOST", "db")  # локально можно поставить 127.0.0.1
+DB_HOST = os.getenv("DB_HOST", "db")
 DB_PORT = os.getenv("DB_PORT", "5432")
 
 if DB_NAME and DB_USER and DB_PASSWORD:
@@ -152,10 +186,18 @@ else:
 # ПАРОЛИ / I18N / TZ
 # ──────────────────────────────────────────────────────────────
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"
+    },
+    {
+        "NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"
+    },
 ]
 
 LOGIN_URL = "accounts:login"
@@ -175,17 +217,19 @@ USE_TZ = True
 # ──────────────────────────────────────────────────────────────
 
 STATIC_URL = "/static/"
-# В проде обычно собираем статику сюда (например, в Docker том):
+
+# В проде обычно собираем статику сюда (например, в Docker том)
 STATIC_ROOT = os.getenv("STATIC_ROOT", str(BASE_DIR / "staticfiles"))
 
 # В режиме разработки удобно иметь /static с исходниками
 _static_dir = BASE_DIR / "static"
 
-STATICFILES_DIRS = [BASE_DIR / "static"] if (BASE_DIR / "static").exists() else []
+STATICFILES_DIRS = [
+    BASE_DIR / "static"
+] if (BASE_DIR / "static").exists() else []
+
 if not DEBUG:
     STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
-
-
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
@@ -196,15 +240,20 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Кол-во параллельных заявок (ёмкость)
-REPAIRS_MAX_PARALLEL_APPOINTMENTS = int(os.getenv("REPAIRS_MAX_PARALLEL_APPOINTMENTS", "2"))
+REPAIRS_MAX_PARALLEL_APPOINTMENTS = int(
+    os.getenv("REPAIRS_MAX_PARALLEL_APPOINTMENTS", "2")
+)
+
 # Сколько дней вперёд можно записываться
-REPAIRS_MAX_BOOK_AHEAD_DAYS = int(os.getenv("REPAIRS_MAX_BOOK_AHEAD_DAYS", "30"))
+REPAIRS_MAX_BOOK_AHEAD_DAYS = int(
+    os.getenv("REPAIRS_MAX_BOOK_AHEAD_DAYS", "30")
+)
 
 # Параметры Telegram
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
 TELEGRAM_ADMIN_CHAT_IDS = os.getenv("TELEGRAM_ADMIN_CHAT_IDS", "")
 
-# Флаг автозасева демо-данных (используется командами/скриптами при старте)
+# Флаг автозасева демо-данных
 SEED_DATA = os.getenv("SEED_DATA", "0") in ("1", "true", "True")
 
 # ──────────────────────────────────────────────────────────────
@@ -212,14 +261,18 @@ SEED_DATA = os.getenv("SEED_DATA", "0") in ("1", "true", "True")
 # ──────────────────────────────────────────────────────────────
 if not DEBUG:
     # Если стоим за прокси/Ingress и нужен корректный scheme
-    if os.getenv("ENABLE_SECURE_PROXY_SSL_HEADER", "1") in ("1", "true", "True"):
+    if os.getenv("ENABLE_SECURE_PROXY_SSL_HEADER", "1") in (
+        "1", "true", "True"
+    ):
         SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
         USE_X_FORWARDED_HOST = True
 
-    # Локальный runserver обычно открыт по http://127.0.0.1. Secure-cookie в таком
-    # режиме браузер не возвращает, из-за чего успешный вход сразу теряет сессию.
-    # На production-сервере (gunicorn/uwsgi) cookies всегда остаются Secure.
+    # Локальный runserver обычно открыт по http://127.0.0.1.
+    # Secure-cookie в таком режиме браузер не возвращает,
+    # из-за чего успешный вход сразу теряет сессию.
+    # На production-сервере cookies всегда остаются Secure.
     _local_runserver = "runserver" in sys.argv
+
     SESSION_COOKIE_SECURE = not _local_runserver
     CSRF_COOKIE_SECURE = not _local_runserver
     SECURE_BROWSER_XSS_FILTER = True
@@ -235,8 +288,15 @@ LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
     "formatters": {
-        "simple": {"format": "[{levelname}] {name}: {message}", "style": "{"},
-        "verbose": {"format": "{asctime} [{levelname}] {name}: {message}", "style": "{", "datefmt": "%Y-%m-%d %H:%M:%S"},
+        "simple": {
+            "format": "[{levelname}] {name}: {message}",
+            "style": "{",
+        },
+        "verbose": {
+            "format": "{asctime} [{levelname}] {name}: {message}",
+            "style": "{",
+            "datefmt": "%Y-%m-%d %H:%M:%S",
+        },
     },
     "handlers": {
         "console": {
@@ -244,5 +304,8 @@ LOGGING = {
             "formatter": "verbose" if not DEBUG else "simple",
         },
     },
-    "root": {"handlers": ["console"], "level": LOG_LEVEL},
+    "root": {
+        "handlers": ["console"],
+        "level": LOG_LEVEL,
+    },
 }
