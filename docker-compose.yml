@@ -35,6 +35,8 @@ services:
       DB_USER: ${DB_USER:-masterskay_user}
       DB_PASSWORD: ${DB_PASSWORD:-changeme}
       SEED_DATA: ${SEED_DATA:-0}
+      YANDEX_METRIKA_ENABLED: "${YANDEX_METRIKA_ENABLED:-0}"
+      YANDEX_METRIKA_ID: "${YANDEX_METRIKA_ID:-}"
     volumes:
       - ./media:/app/media
       - staticfiles:/app/staticfiles
