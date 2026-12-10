@@ -1,3 +1,10 @@
+FROM node:22-bookworm-slim AS crm_frontend
+WORKDIR /build/frontend/repair
+COPY frontend/repair/package*.json ./
+RUN npm ci
+COPY frontend/repair/ ./
+RUN npm run build:django
+
 # Dockerfile
 FROM mirror.gcr.io/library/python:3.12-slim
 
@@ -18,6 +25,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 # Копируем проект
 COPY . /app
+COPY --from=crm_frontend /build/static/repair/react /app/static/repair/react
 
 # Собираем статику при запуске контейнера (командой entrypoint)
-CMD ["bash", "-lc", "python manage.py collectstatic --noinput && python manage.py migrate --noinput && gunicorn core.wsgi:application --bind 0.0.0.0:8000"]
+RUN chmod 755 /app/docker/entrypoint.sh
+CMD ["bash", "./docker/entrypoint.sh"]

@@ -1,0 +1,13 @@
+{% extends "crm_portal/base.html" %}
+{% block crm_title %}Квитанция не настроена{% endblock %}
+{% block crm_content %}
+<section class="crm-panel">
+  <h1>Квитанция пока недоступна</h1>
+  {% if request.GET.from == "react" %}<p>Заказ №{{ order.number }} принят в ремонт.</p>{% endif %}
+  <p>Реквизиты мастерской ещё не заполнены. Документ не печатается без них.</p>
+  <div class="crm-actions">
+    <a class="crm-btn crm-btn--primary" href="{% url 'tenant_crm:repair_react_settings' slug=request.organization.slug %}">Заполнить реквизиты</a>
+    <a class="crm-btn" href="{% url 'tenant_crm:repair_react_order_detail' slug=request.organization.slug pk=order.pk %}">К ремонту</a>
+  </div>
+</section>
+{% endblock %}

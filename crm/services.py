@@ -67,6 +67,7 @@ def _finance_repair_for_order(order):
     if not order.employee_id:
         raise ValidationError("Сначала назначьте мастера на ремонт.")
     repair = RepairFinance.objects.create(
+        organization=order.organization,
         date=timezone.localdate(), description=f"{order.number} · {order.device.display_name}",
         revenue=order.agreed_price, part_cost=0, manual_part_cost=0,
         employee=order.employee, master_percent=order.employee.default_percent,

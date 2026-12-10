@@ -39,10 +39,17 @@ services:
       YANDEX_METRIKA_ID: "${YANDEX_METRIKA_ID:-}"
     volumes:
       - ./media:/app/media
+      - ./private_media:/app/private_media
       - staticfiles:/app/staticfiles
     expose:
       - "8000"
     command: bash -lc "./docker/entrypoint.sh"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      start_period: 60s
+      retries: 12
 
   bot:
     build:
@@ -51,7 +58,7 @@ services:
       db:
         condition: service_healthy
       web:
-        condition: service_started
+        condition: service_healthy
     command: ["python", "manage.py", "run_tg_bot"]
     environment:
       DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-dev-secret}
@@ -67,6 +74,7 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-changeme}
     volumes:
       - ./media:/app/media
+      - ./private_media:/app/private_media
 
   caddy:
     image: caddy:2

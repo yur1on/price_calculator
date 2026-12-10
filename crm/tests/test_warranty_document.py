@@ -27,8 +27,8 @@ class WarrantyDocumentTests(CRMBase):
         self.assertContains(response, '<article class="warranty-ticket">', count=1)
         self.assertContains(response, '<h1>ГАРАНТИЙНЫЙ ТАЛОН</h1>', count=1)
         for value in (self.repair.number, self.device.display_name, 'Замена дисплея',
-                      '330,00 BYN', '90 дней', self.repair.issued_at.strftime('%d.%m.%Y'),
-                      self.repair.warranty_until.strftime('%d.%m.%Y')):
+                      '330,00 BYN', '90 дней', timezone.localtime(self.repair.issued_at).strftime('%d.%m.%Y'),
+                      timezone.localtime(self.repair.warranty_until).strftime('%d.%m.%Y')):
             self.assertContains(response, value)
         self.assertNotContains(response, 'Экземпляр сервиса')
         self.assertNotContains(response, 'receipt-copy')

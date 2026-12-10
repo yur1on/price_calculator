@@ -15,6 +15,7 @@ def money(value) -> Decimal:
 
 
 class Employee(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL, verbose_name="Аккаунт пользователя",
         on_delete=models.SET_NULL, related_name="employee_profile", null=True, blank=True,
@@ -29,6 +30,11 @@ class Employee(models.Model):
     )
     is_owner = models.BooleanField("Владелец", default=False)
     is_active = models.BooleanField("Активен", default=True)
+    pay_interval_days = models.PositiveSmallIntegerField(
+        "Периодичность выплаты", choices=((7, "7 дней"), (14, "14 дней"), (30, "30 дней")),
+        null=True, blank=True, help_text="Пустое значение — по договорённости.",
+    )
+    pay_schedule_start = models.DateField("Начало графика выплат", null=True, blank=True)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
 
     class Meta:
@@ -48,6 +54,7 @@ class FinanceDashboard(Employee):
 
 
 class RepairFinance(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     date = models.DateField("Дата")
     description = models.CharField("Описание ремонта", max_length=255)
     revenue = models.DecimalField(
@@ -99,6 +106,8 @@ class RepairFinance(models.Model):
         self.workshop_profit = money(margin - salary)
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         super().clean()
         if self.employee_id and self.employee.is_owner:
             self.master_percent = Decimal("0.00")
@@ -121,7 +130,8 @@ class RepairFinance(models.Model):
 
 
 class ExpenseCategory(models.Model):
-    name = models.CharField("Название", max_length=120, unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    name = models.CharField("Название", max_length=120)
     is_active = models.BooleanField("Активна", default=True)
     sort_order = models.PositiveIntegerField("Порядок", default=0)
 
@@ -129,12 +139,17 @@ class ExpenseCategory(models.Model):
         verbose_name = "Категория расходов"
         verbose_name_plural = "Категории расходов"
         ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], condition=models.Q(organization__isnull=False), name="uniq_tenant_expense_category_name"),
+            models.UniqueConstraint(fields=["name"], condition=models.Q(organization__isnull=True), name="uniq_legacy_expense_category_name"),
+        ]
 
     def __str__(self):
         return self.name
 
 
 class Expense(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     date = models.DateField("Дата")
     amount = models.DecimalField(
         "Сумма", max_digits=12, decimal_places=2,
@@ -159,6 +174,7 @@ class Expense(models.Model):
 
 
 class OtherIncome(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     date = models.DateField("Дата")
     amount = models.DecimalField(
         "Сумма", max_digits=12, decimal_places=2,
@@ -179,6 +195,7 @@ class OtherIncome(models.Model):
 
 
 class SalaryPayment(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     employee = models.ForeignKey(
         Employee, verbose_name="Мастер", on_delete=models.PROTECT,
         related_name="salary_payments",
@@ -190,6 +207,7 @@ class SalaryPayment(models.Model):
         validators=[MinValueValidator(Decimal("0.01"))],
     )
     comment = models.TextField("Комментарий", blank=True)
+    operation_key = models.UUIDField("Ключ операции", null=True, blank=True, editable=False)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
 
     class Meta:
@@ -197,8 +215,15 @@ class SalaryPayment(models.Model):
         verbose_name_plural = "Выплаты зарплаты"
         ordering = ["-date", "-created_at"]
         indexes = [models.Index(fields=["employee", "date"])]
+        constraints = [models.UniqueConstraint(
+            fields=["organization", "operation_key"],
+            condition=models.Q(organization__isnull=False, operation_key__isnull=False),
+            name="uniq_tenant_salary_payment_operation",
+        )]
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         super().clean()
         if self.employee_id and self.employee.is_owner:
             raise ValidationError({"employee": "Владельцу зарплата не начисляется."})
@@ -212,7 +237,8 @@ class SalaryPayment(models.Model):
 
 
 class Supplier(models.Model):
-    name = models.CharField("Название", max_length=160, unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    name = models.CharField("Название", max_length=160)
     contact_person = models.CharField("Контактное лицо", max_length=120, blank=True)
     phone = models.CharField("Телефон", max_length=40, blank=True)
     messenger = models.CharField("Telegram / другой контакт", max_length=120, blank=True)
@@ -224,12 +250,17 @@ class Supplier(models.Model):
         verbose_name = "Поставщик"
         verbose_name_plural = "Поставщики"
         ordering = ["name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], condition=models.Q(organization__isnull=False), name="uniq_tenant_supplier_name"),
+            models.UniqueConstraint(fields=["name"], condition=models.Q(organization__isnull=True), name="uniq_legacy_supplier_name"),
+        ]
 
     def __str__(self):
         return self.name
 
 
 class PartCatalog(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     brand = models.CharField("Бренд", max_length=80, blank=True)
     device_model = models.CharField("Модель устройства", max_length=120, blank=True)
     name = models.CharField("Название запчасти", max_length=160)
@@ -241,7 +272,10 @@ class PartCatalog(models.Model):
         verbose_name = "Наименование запчасти"
         verbose_name_plural = "Каталог запчастей"
         ordering = ["brand", "device_model", "name"]
-        constraints = [models.UniqueConstraint(fields=["brand", "device_model", "name"], name="uniq_finance_part_catalog")]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "brand", "device_model", "name"], condition=models.Q(organization__isnull=False), name="uniq_tenant_part_catalog"),
+            models.UniqueConstraint(fields=["brand", "device_model", "name"], condition=models.Q(organization__isnull=True), name="uniq_legacy_part_catalog"),
+        ]
         indexes = [models.Index(fields=["brand", "device_model"])]
 
     def __str__(self):
@@ -249,6 +283,7 @@ class PartCatalog(models.Model):
 
 
 class StockReceipt(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     date = models.DateField("Дата поступления")
     supplier = models.ForeignKey(Supplier, verbose_name="Поставщик", on_delete=models.PROTECT, related_name="receipts")
     part = models.ForeignKey(PartCatalog, verbose_name="Запчасть", on_delete=models.PROTECT, related_name="receipts")
@@ -270,7 +305,16 @@ class StockReceipt(models.Model):
         return money(self.quantity * self.unit_cost)
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         super().clean()
+        errors = {}
+        if self.supplier_id and self.supplier.organization_id != self.organization_id:
+            errors["supplier"] = "Поставщик должен принадлежать организации поступления."
+        if self.part_id and self.part.organization_id != self.organization_id:
+            errors["part"] = "Деталь должна принадлежать организации поступления."
+        if errors:
+            raise ValidationError(errors)
         if self.pk and self.quantity < self.items.count():
             raise ValidationError({"quantity": "Нельзя уменьшить количество: экземпляры уже созданы."})
 
@@ -278,9 +322,6 @@ class StockReceipt(models.Model):
         self.full_clean()
         with transaction.atomic():
             super().save(*args, **kwargs)
-            missing = self.quantity - self.items.count()
-            if missing > 0:
-                PartItem.objects.bulk_create([PartItem(receipt=self, status=PartItem.Status.IN_STOCK) for _ in range(missing)])
 
     def __str__(self):
         return f"{self.date:%d.%m.%Y} — {self.part} × {self.quantity}"
@@ -333,6 +374,8 @@ class RepairPart(models.Model):
         ordering = ["installed_at", "id"]
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         super().clean()
         if self.part_item_id:
             existing = RepairPart.objects.filter(part_item_id=self.part_item_id).exclude(pk=self.pk)
@@ -390,15 +433,66 @@ class WarrantyClaim(models.Model):
         ordering = ["-opened_at", "-created_at"]
 
     def save(self, *args, **kwargs):
-        self.full_clean()
-        super().save(*args, **kwargs)
-        PartItem.objects.filter(pk=self.part_item_id).update(status=PartItem.Status.WARRANTY)
+        from crm.models import CRMOrderPartUsage
+
+        with transaction.atomic():
+            item_ids = {self.part_item_id}
+            if self.replacement_part_item_id:
+                item_ids.add(self.replacement_part_item_id)
+            items = {
+                item.pk: item for item in PartItem.objects.select_for_update(of=("self",))
+                .select_related("receipt").filter(pk__in=item_ids).order_by("pk")
+            }
+            item = items.get(self.part_item_id)
+            if item is None:
+                raise ValidationError({"part_item": "Выберите существующий экземпляр детали."})
+            original = None
+            if not self._state.adding:
+                original = WarrantyClaim.objects.filter(pk=self.pk).values(
+                    "part_item_id", "replacement_part_item_id",
+                ).first()
+                if original and original["part_item_id"] != self.part_item_id:
+                    raise ValidationError({"part_item": "Нельзя менять деталь оформленной гарантийной претензии."})
+            if item.status in {PartItem.Status.RETURNED, PartItem.Status.WRITTEN_OFF}:
+                raise ValidationError({"part_item": "Возвращённая или списанная деталь недоступна для гарантии."})
+            if SupplierReturn.objects.filter(part_item_id=item.pk).exists():
+                raise ValidationError({"part_item": "Деталь уже возвращена поставщику."})
+            if item.status == PartItem.Status.IN_STOCK and (
+                RepairPart.objects.filter(part_item_id=item.pk).exists()
+                or CRMOrderPartUsage.objects.filter(
+                    part_item_id=item.pk, status=CRMOrderPartUsage.Status.INSTALLED,
+                ).exists()
+            ):
+                raise ValidationError({"part_item": "Деталь ещё используется в ремонте."})
+            if self._state.adding and WarrantyClaim.objects.filter(
+                part_item_id=item.pk,
+            ).exclude(status=self.Status.CLOSED).exists():
+                raise ValidationError({"part_item": "По детали уже открыта гарантийная претензия."})
+            if self.replacement_part_item_id:
+                replacement = items.get(self.replacement_part_item_id)
+                if replacement is None or replacement.pk == item.pk:
+                    raise ValidationError({"replacement_part_item": "Выберите другую существующую деталь."})
+                if replacement.receipt.organization_id != item.receipt.organization_id:
+                    raise ValidationError({"replacement_part_item": "Деталь на замену относится к другой организации."})
+                if replacement.status == PartItem.Status.RETURNED or SupplierReturn.objects.filter(
+                    part_item_id=replacement.pk,
+                ).exists():
+                    raise ValidationError({"replacement_part_item": "Деталь на замену уже возвращена поставщику."})
+                if (original is None or original["replacement_part_item_id"] != replacement.pk) and (
+                    replacement.status != PartItem.Status.IN_STOCK
+                    or WarrantyClaim.objects.filter(replacement_part_item_id=replacement.pk).exists()
+                ):
+                    raise ValidationError({"replacement_part_item": "Деталь на замену недоступна."})
+            self.full_clean()
+            super().save(*args, **kwargs)
+            PartItem.objects.filter(pk=item.pk).update(status=PartItem.Status.WARRANTY)
 
     def __str__(self):
         return f"#{self.part_item.inventory_code} — {self.reason}"
 
 
 class SupplierPayment(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     class Method(models.TextChoices):
         CASH = "cash", "Наличные"
         CARD = "card", "Карта"
@@ -423,6 +517,8 @@ class SupplierPayment(models.Model):
         indexes = [models.Index(fields=["supplier", "date"])]
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         super().clean()
         if self.receipt_id and self.receipt.supplier_id != self.supplier_id:
             raise ValidationError({"receipt": "Поступление относится к другому поставщику."})
@@ -438,6 +534,7 @@ class SupplierPayment(models.Model):
 
 
 class SupplierReturn(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     class Status(models.TextChoices):
         SENT = "sent", "Отправлено поставщику"
         RECEIVED = "received", "Поставщик получил"
@@ -464,26 +561,55 @@ class SupplierReturn(models.Model):
         verbose_name_plural = "Возвраты поставщикам"
         ordering = ["-date", "-created_at"]
         indexes = [models.Index(fields=["supplier", "date"])]
+        constraints = [models.UniqueConstraint(fields=["part_item"], name="uniq_supplier_return_part_item")]
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         super().clean()
         if self.part_item_id and self.supplier_id and self.part_item.receipt.supplier_id != self.supplier_id:
             raise ValidationError({"part_item": "Деталь получена от другого поставщика."})
+        if self.organization_id and self.part_item_id and self.part_item.receipt.organization_id != self.organization_id:
+            raise ValidationError({"part_item": "Деталь относится к другой организации."})
+        if self.organization_id and self.supplier_id and self.supplier.organization_id != self.organization_id:
+            raise ValidationError({"supplier": "Поставщик относится к другой организации."})
         if self.replacement_part_item_id and self.replacement_part_item.receipt.supplier_id != self.supplier_id:
             raise ValidationError({"replacement_part_item": "Деталь на замену должна относиться к этому поставщику."})
         if self.financial_amount and self.status not in {self.Status.REFUNDED, self.Status.CREDITED}:
             raise ValidationError({"financial_amount": "Финансовая сумма допустима только для возврата денег или зачёта."})
 
     def save(self, *args, **kwargs):
-        self.full_clean()
-        super().save(*args, **kwargs)
-        PartItem.objects.filter(pk=self.part_item_id).update(status=PartItem.Status.RETURNED)
+        from crm.models import CRMOrderPartUsage
+        with transaction.atomic():
+            item = PartItem.objects.select_for_update().select_related("receipt").filter(pk=self.part_item_id).first()
+            if item is None:
+                raise ValidationError({"part_item": "Выберите существующий экземпляр детали."})
+            if not self._state.adding:
+                original = SupplierReturn.objects.filter(pk=self.pk).values(
+                    "part_item_id", "supplier_id", "organization_id",
+                ).first()
+                if original and (original["part_item_id"] != self.part_item_id
+                                 or original["supplier_id"] != self.supplier_id
+                                 or original["organization_id"] != self.organization_id):
+                    raise ValidationError("Нельзя менять деталь, поставщика или организацию оформленного возврата.")
+            else:
+                if item.status != PartItem.Status.IN_STOCK or item.warehouse_issue_id:
+                    raise ValidationError({"part_item": "Вернуть поставщику можно только свободную деталь на складе."})
+                if (SupplierReturn.objects.filter(part_item_id=item.pk).exists()
+                        or CRMOrderPartUsage.objects.filter(part_item_id=item.pk, status=CRMOrderPartUsage.Status.INSTALLED).exists()
+                        or RepairPart.objects.filter(part_item_id=item.pk).exists()
+                        or WarrantyClaim.objects.filter(models.Q(part_item_id=item.pk) | models.Q(replacement_part_item_id=item.pk)).exists()):
+                    raise ValidationError({"part_item": "История детали препятствует возврату поставщику."})
+            self.full_clean()
+            super().save(*args, **kwargs)
+            PartItem.objects.filter(pk=item.pk).update(status=PartItem.Status.RETURNED)
 
     def __str__(self):
         return f"{self.supplier} — {self.part_item}"
 
 
 class DistributedExpense(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField("Название", max_length=200)
     category = models.ForeignKey(ExpenseCategory, verbose_name="Категория", on_delete=models.PROTECT, related_name="distributed_expenses")
     source_expense = models.OneToOneField(Expense, verbose_name="Связанный реальный расход", on_delete=models.PROTECT, related_name="distribution", null=True, blank=True)
@@ -527,6 +653,7 @@ class DistributedExpense(models.Model):
 
 
 class WarehouseIssue(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     """Immutable stock movement that funds an existing distributed expense."""
 
     employee = models.ForeignKey(
@@ -571,6 +698,7 @@ class WarehouseIssue(models.Model):
 
 
 class PayrollPeriod(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     class Status(models.TextChoices):
         OPEN = "open", "Открыт"
         CLOSED = "closed", "Закрыт"
@@ -586,13 +714,22 @@ class PayrollPeriod(models.Model):
         verbose_name = "Расчётный период"
         verbose_name_plural = "Расчётные периоды"
         ordering = ["-start_date"]
-        constraints = [models.UniqueConstraint(fields=["start_date", "end_date"], name="uniq_payroll_period_dates")]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "start_date", "end_date"], condition=models.Q(organization__isnull=False), name="uniq_tenant_payroll_period_dates"),
+            models.UniqueConstraint(fields=["start_date", "end_date"], condition=models.Q(organization__isnull=True), name="uniq_legacy_payroll_period_dates"),
+        ]
 
     def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
         if self.start_date and self.end_date and self.start_date > self.end_date:
             raise ValidationError({"end_date": "Конец периода не может быть раньше начала."})
         if self.pk and PayrollPeriod.objects.filter(pk=self.pk, status=self.Status.CLOSED).exists():
             raise ValidationError("Закрытый расчётный период нельзя изменять.")
+        if self.organization_id and self.start_date and self.end_date and PayrollPeriod.objects.filter(
+            organization_id=self.organization_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
+        ).exclude(pk=self.pk).exists():
+            raise ValidationError("Расчётный период пересекается с существующим периодом.")
 
     def save(self, *args, **kwargs):
         self.full_clean()

@@ -309,3 +309,10 @@ LOGGING = {
         "level": LOG_LEVEL,
     },
 }
+# Internal single-workshop CRM.
+INSTALLED_APPS += ["tenancy"]
+CRM_DEVICE_CODE_KEY_FILE = BASE_DIR / "private_media" / "crm-device-code.key"
+REFERRAL_ACCRUALS_ENABLED = True
+
+CRM_REACT_ENABLED = os.getenv("CRM_REACT_ENABLED", "1").lower() in {"1", "true", "yes"}
+MIDDLEWARE += ["tenancy.navigation.LegacyCRMNavigationMiddleware"]

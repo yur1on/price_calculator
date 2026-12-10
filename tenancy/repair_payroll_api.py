@@ -1,0 +1,379 @@
+from .finance_services import salary_position
+"""Tenant payroll projection and guarded period actions."""
+
+import hashlib
+import json
+from decimal import Decimal
+from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
+
+from django.core import signing
+from django.core.exceptions import PermissionDenied, ValidationError
+from django.core.paginator import EmptyPage, Paginator
+from django.http import Http404, JsonResponse
+from django.db.models import Sum
+from django.db import IntegrityError, connection, transaction
+from django.utils import timezone
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
+
+from finance.forms import PayrollPeriodForm, SalaryPaymentForm
+from finance.models import Employee, PayrollCalculation, PayrollPeriod, SalaryPayment, money
+from finance.services import payroll_preview
+from .finance_services import (close_tenant_payroll, create_payroll_period,
+                               next_salary_payment_date, pay_tenant_salary,
+                               payroll_debt, require_finance)
+from .models import (FinancialPermissionGrant, Organization,
+                     RepairPayrollPeriodCreationOperation)
+
+SALT = "repair-react-payroll-period-v1"
+PAYMENT_SALT = "repair-react-salary-payment-v1"
+
+
+def _access(request):
+    if request.organization.business_type != Organization.BusinessType.DEVICE_REPAIR:
+        raise PermissionDenied
+    try:
+        require_finance(request.organization, request.user, request.tenant.member,
+                        FinancialPermissionGrant.Code.VIEW_ALL_PAYROLL)
+    except PermissionDenied:
+        require_finance(request.organization, request.user, request.tenant.member,
+                        FinancialPermissionGrant.Code.MANAGE_PAYROLL)
+
+
+def _manage(request):
+    if request.organization.business_type != Organization.BusinessType.DEVICE_REPAIR:
+        raise PermissionDenied
+    require_finance(request.organization, request.user, request.tenant.member,
+                    FinancialPermissionGrant.Code.MANAGE_PAYROLL)
+
+
+def payroll_creation_available():
+    with connection.cursor() as cursor:
+        return RepairPayrollPeriodCreationOperation._meta.db_table in connection.introspection.table_names(cursor)
+
+
+def _payment_key(request):
+    try:
+        payload = signing.loads(request.POST.get("token", ""), salt=PAYMENT_SALT)
+        if not isinstance(payload, dict) or payload.get("organization") != request.organization.pk or payload.get("user") != request.user.pk:
+            raise ValueError
+        return UUID(payload["key"])
+    except (signing.BadSignature, ValueError, TypeError, KeyError, AttributeError):
+        raise ValidationError("Ключ выплаты недействителен. Откройте форму снова.")
+
+
+def _payment_employees(organization):
+    return Employee.objects.filter(
+        organization=organization, is_active=True, is_owner=False,
+    ).distinct().order_by("name", "pk")
+
+
+@never_cache
+@require_GET
+def payment_options(request, slug):
+    _manage(request)
+    today = timezone.now().astimezone(ZoneInfo(request.organization.time_zone)).date()
+    employees = [{"id": row.pk, "name": row.name, "debt": str(payroll_debt(request.organization, row)[2]), "settlement": salary_position(payroll_debt(request.organization, row)[2])}
+                 for row in _payment_employees(request.organization)]
+    token = signing.dumps({"organization": request.organization.pk, "user": request.user.pk,
+                           "key": str(uuid4())}, salt=PAYMENT_SALT)
+    return JsonResponse({"token": token, "today": today.isoformat(), "employees": employees})
+
+
+@never_cache
+@require_POST
+def create_payment(request, slug):
+    _manage(request)
+    if set(request.POST) - {"employee", "date", "amount", "comment", "token"} or any(len(request.POST.getlist(name)) != 1 for name in request.POST):
+        return JsonResponse({"error": "Форма содержит неизвестные или повторяющиеся поля."}, status=400)
+    try:
+        key = _payment_key(request)
+    except ValidationError as exc:
+        return JsonResponse({"errors": {"token": exc.messages}}, status=400)
+    data = request.POST.copy()
+    data["operation_key"] = str(key)
+    form = SalaryPaymentForm(data)
+    form.fields["employee"].queryset = _payment_employees(request.organization)
+    if not form.is_valid():
+        return JsonResponse({"errors": {name: [str(v) for v in values] for name, values in form.errors.items()}}, status=400)
+    values = form.cleaned_data
+    try:
+        payment = pay_tenant_salary(
+            organization=request.organization, user=request.user, member=request.tenant.member,
+            employee_id=values["employee"].pk, amount=values["amount"], date=values["date"],
+            comment=values.get("comment", ""), operation_key=key)
+    except ValidationError as exc:
+        return JsonResponse({"errors": {"__all__": exc.messages}}, status=400)
+    _, paid, debt = payroll_debt(request.organization, payment.employee)
+    return JsonResponse({"payment": {"id": payment.pk, "employee_id": payment.employee_id,
+        "date": payment.date.isoformat(), "amount": str(payment.amount), "comment": payment.comment},
+        "total_paid": str(paid), "current_debt": str(debt), "settlement": salary_position(debt)})
+
+
+def _operation_key(request):
+    try:
+        payload = signing.loads(request.POST.get("token", ""), salt=SALT)
+        if not isinstance(payload, dict) or payload.get("organization") != request.organization.pk or payload.get("user") != request.user.pk:
+            raise ValueError
+        return UUID(payload["key"])
+    except (signing.BadSignature, ValueError, TypeError, KeyError, AttributeError):
+        raise ValidationError("Ключ формы недействителен. Откройте форму снова.")
+
+
+@never_cache
+@require_GET
+def creation_options(request, slug):
+    _manage(request)
+    if not payroll_creation_available():
+        return JsonResponse({"error": "Создание периодов станет доступно после обновления схемы."}, status=503)
+    token = signing.dumps({"organization": request.organization.pk, "user": request.user.pk,
+                           "key": str(uuid4())}, salt=SALT)
+    return JsonResponse({"token": token})
+
+
+@never_cache
+@require_POST
+def create_period(request, slug):
+    _manage(request)
+    if not payroll_creation_available():
+        return JsonResponse({"error": "Создание периодов станет доступно после обновления схемы."}, status=503)
+    if set(request.POST) - {"start_date", "end_date", "comment", "token"} or any(len(request.POST.getlist(name)) != 1 for name in request.POST):
+        return JsonResponse({"error": "Форма содержит неизвестные или повторяющиеся поля."}, status=400)
+    try:
+        key = _operation_key(request)
+    except ValidationError as exc:
+        return JsonResponse({"errors": {"token": exc.messages}}, status=400)
+    form = PayrollPeriodForm(request.POST)
+    if not form.is_valid():
+        return JsonResponse({"errors": {name: [str(v) for v in values] for name, values in form.errors.items()}}, status=400)
+    values = form.cleaned_data
+    canonical = {"start_date": values["start_date"].isoformat(), "end_date": values["end_date"].isoformat(),
+                 "comment": (values.get("comment") or "").strip()}
+    digest = hashlib.sha256(json.dumps(canonical, sort_keys=True, ensure_ascii=False,
+                                       separators=(",", ":")).encode()).hexdigest()
+    try:
+        with transaction.atomic():
+            Organization.objects.select_for_update().get(pk=request.organization.pk)
+            previous = RepairPayrollPeriodCreationOperation.objects.filter(
+                organization=request.organization, operation_key=key).select_related("period").first()
+            if previous:
+                if previous.author_id != request.user.pk or previous.request_digest != digest:
+                    return JsonResponse({"error": "Ключ операции уже использован для других данных."}, status=409)
+                if previous.period.organization_id != request.organization.pk:
+                    raise Http404
+                return JsonResponse({"period": _period(previous.period), "created": False})
+            period, created = create_payroll_period(
+                organization=request.organization, user=request.user, member=request.tenant.member,
+                start_date=values["start_date"], end_date=values["end_date"], comment=canonical["comment"])
+            if not created:
+                return JsonResponse({"error": "Такой расчётный период уже существует."}, status=409)
+            RepairPayrollPeriodCreationOperation.objects.create(
+                organization=request.organization, operation_key=key, author=request.user,
+                request_digest=digest, period=period)
+    except ValidationError as exc:
+        return JsonResponse({"errors": {"__all__": exc.messages}}, status=400)
+    except IntegrityError:
+        return JsonResponse({"error": "Период уже создан или пересекается с другим. Обновите список."}, status=409)
+    return JsonResponse({"period": _period(period), "created": True}, status=201)
+
+
+@never_cache
+@require_POST
+def close_period(request, slug, period_pk):
+    _manage(request)
+    if request.POST:
+        return JsonResponse({"error": "Неизвестные поля формы."}, status=400)
+    try:
+        close_tenant_payroll(organization=request.organization, user=request.user,
+                             member=request.tenant.member, period_id=period_pk)
+    except ValidationError as exc:
+        return JsonResponse({"errors": {"__all__": exc.messages}}, status=400)
+    period = PayrollPeriod.objects.get(pk=period_pk, organization=request.organization)
+    return JsonResponse({"period": _period(period)})
+
+
+def _page(request, name, rows, size=15):
+    raw = request.GET.get(name, "1")
+    if not raw.isascii() or not raw.isdecimal() or len(raw) > 9 or int(raw) < 1:
+        return None, JsonResponse({"error": "Некорректный номер страницы."}, status=400)
+    paginator = Paginator(rows, size)
+    try:
+        page = paginator.page(int(raw))
+    except EmptyPage:
+        return None, JsonResponse({"error": "Страница не найдена."}, status=400)
+    return page, None
+
+
+def _pagination(page):
+    return {"page": page.number, "total": page.paginator.count,
+            "total_pages": page.paginator.num_pages, "has_next": page.has_next(),
+            "has_previous": page.has_previous()}
+
+
+def _period(row):
+    return {"id": row.pk, "start_date": row.start_date.isoformat(),
+            "end_date": row.end_date.isoformat(), "status": row.status,
+            "status_label": row.get_status_display(),
+            "calculated_at": row.calculated_at.isoformat() if row.calculated_at else None,
+            "comment": row.comment}
+
+
+def _employee_rows(period, organization, query=""):
+    if period.status == PayrollPeriod.Status.CLOSED:
+        calculations = PayrollCalculation.objects.filter(
+            period=period, employee__organization=organization,
+            employee__is_owner=False,
+        ).select_related("employee").order_by("employee__name", "employee_id")
+        if query:
+            calculations = calculations.filter(employee__name__icontains=query)
+        return [(row.employee, row.salary_amount, row.distributed_costs,
+                 row.repairs_count) for row in calculations]
+    employees = Employee.objects.filter(organization=organization, is_active=True,
+                                        is_owner=False).order_by("name", "pk")
+    if query:
+        employees = employees.filter(name__icontains=query)
+    return [(employee, preview["salary_amount"], preview["distributed_costs"],
+             preview["repairs_count"])
+            for employee in employees for preview in [payroll_preview(period, employee)]]
+
+
+@never_cache
+@require_GET
+def periods(request, slug):
+    _access(request)
+    status = request.GET.get("status", "all")
+    if status not in ("all", PayrollPeriod.Status.OPEN, PayrollPeriod.Status.CLOSED):
+        return JsonResponse({"error": "Неизвестный статус периода."}, status=400)
+    rows = PayrollPeriod.objects.filter(organization=request.organization).order_by("-start_date", "-pk")
+    if status != "all":
+        rows = rows.filter(status=status)
+    page, error = _page(request, "page", rows)
+    if error is not None:
+        return error
+    items = []
+    for period in page.object_list:
+        try:
+            employee_rows = _employee_rows(period, request.organization)
+        except ValidationError:
+            return JsonResponse({"error": "Данные периода требуют сверки."}, status=409)
+        salary = money(sum((amount for _, amount, _, _ in employee_rows), Decimal("0")))
+        paid = SalaryPayment.objects.filter(
+            organization=request.organization, employee__organization=request.organization,
+            employee__is_owner=False, date__range=(period.start_date, period.end_date),
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        items.append({**_period(period), "employee_count": len(employee_rows),
+                      "accrued": str(salary), "paid_in_dates": str(money(paid)),
+                      "date_difference": str(money(salary - paid))})
+    can_manage = False
+    can_pay = False
+    try:
+        _manage(request)
+    except PermissionDenied:
+        pass
+    else:
+        can_pay = True
+        can_manage = payroll_creation_available()
+    return JsonResponse({"periods": items, "status": status, "pagination": _pagination(page),
+                         "can_manage": can_manage, "can_pay": can_pay})
+
+
+@never_cache
+@require_GET
+def period_detail(request, slug, period_pk):
+    _access(request)
+    period = PayrollPeriod.objects.filter(pk=period_pk, organization=request.organization).first()
+    if period is None:
+        raise Http404
+    query = request.GET.get("q", "").strip()[:120]
+    try:
+        rows = _employee_rows(period, request.organization, query)
+    except ValidationError:
+        return JsonResponse({"error": "Данные периода требуют сверки."}, status=409)
+    page, error = _page(request, "page", rows)
+    if error is not None:
+        return error
+    employees = []
+    for employee, accrued, distributed, repairs_count in page.object_list:
+        _, _, current_debt = payroll_debt(request.organization, employee)
+        paid = SalaryPayment.objects.filter(
+            organization=request.organization, employee=employee,
+            date__range=(period.start_date, period.end_date),
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        employees.append({"id": employee.pk, "name": employee.name,
+                          "repairs_count": repairs_count, "accrued": str(money(accrued)),
+                          "distributed_costs": str(money(distributed)),
+                          "paid_in_dates": str(money(paid)), "current_debt": str(current_debt), "settlement": salary_position(current_debt),
+                          "next_payment_date": (next_salary_payment_date(employee).isoformat()
+                                                if next_salary_payment_date(employee) else None)})
+    return JsonResponse({"period": _period(period), "employees": employees,
+                         "query": query, "pagination": _pagination(page),
+                         "payment_note": "Выплаты не закреплены за периодом; показаны по дате. Текущий долг рассчитан по всей истории сотрудника."})
+
+
+@never_cache
+@require_GET
+def employee_detail(request, slug, period_pk, employee_pk):
+    _access(request)
+    period = PayrollPeriod.objects.filter(pk=period_pk, organization=request.organization).first()
+    employee = Employee.objects.filter(pk=employee_pk, organization=request.organization,
+                                       is_owner=False).first()
+    if period is None or employee is None:
+        raise Http404
+    if period.status == PayrollPeriod.Status.CLOSED:
+        calculation = PayrollCalculation.objects.filter(period=period, employee=employee).first()
+        if calculation is None:
+            raise Http404
+        repairs = calculation.repair_snapshots.order_by("repair_date", "pk")
+        distributions = [{"name": row.name_snapshot, "amount": str(row.amount),
+                          "part_number": row.part_number, "parts_count": row.parts_count}
+                         for row in calculation.allocations.order_by("pk")]
+        accrued = calculation.salary_amount
+        distributed = calculation.distributed_costs
+        repair_rows = [{"date": row.repair_date.isoformat(), "description": row.description,
+                        "salary_amount": str(row.final_salary_amount)} for row in repairs]
+    else:
+        try:
+            preview = payroll_preview(period, employee)
+        except ValidationError:
+            return JsonResponse({"error": "Данные периода требуют сверки."}, status=409)
+        accrued = preview["salary_amount"]
+        distributed = preview["distributed_costs"]
+        distributions = [{"name": row["expense"].name, "amount": str(row["amount"]),
+                          "part_number": row["part_number"], "parts_count": row["parts_count"]}
+                         for row in preview["distributions"]]
+        repair_rows = [{"date": row["repair_date"].isoformat(),
+                        "description": row["description"],
+                        "salary_amount": str(row["salary_amount"])} for row in preview["repairs"]]
+    repair_page, error = _page(request, "repairs_page", repair_rows, 10)
+    if error is not None:
+        return error
+    payments = SalaryPayment.objects.filter(
+        organization=request.organization, employee=employee,
+        date__range=(period.start_date, period.end_date),
+    ).order_by("-date", "-pk")
+    payment_page, error = _page(request, "payments_page", payments, 10)
+    if error is not None:
+        return error
+    history_page, error = _page(request, "history_page", SalaryPayment.objects.filter(
+        organization=request.organization, employee=employee,
+    ).order_by("-date", "-pk"), 10)
+    if error is not None:
+        return error
+    total_accrued, total_paid, current_debt = payroll_debt(request.organization, employee)
+    return JsonResponse({"period": _period(period),
+                         "employee": {"id": employee.pk, "name": employee.name},
+                         "accrued": str(money(accrued)), "distributed_costs": str(money(distributed)),
+                         "total_accrued": str(total_accrued), "total_paid": str(total_paid),
+                         "current_debt": str(current_debt), "settlement": salary_position(current_debt),
+                         "distributions": distributions,
+                         "repairs": {"items": list(repair_page.object_list),
+                                     "pagination": _pagination(repair_page)},
+                         "payments": {"items": [{"date": row.date.isoformat(),
+                                                  "amount": str(row.amount), "comment": row.comment}
+                                                 for row in payment_page.object_list],
+                                      "pagination": _pagination(payment_page)},
+                         "payment_history": {"items": [{"id": row.pk, "date": row.date.isoformat(),
+                            "amount": str(row.amount), "comment": row.comment}
+                            for row in history_page.object_list], "pagination": _pagination(history_page)},
+                         "payment_note": "Выплаты показаны по дате; текущий долг рассчитан по всей истории сотрудника."})

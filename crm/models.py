@@ -5,7 +5,7 @@ from decimal import Decimal
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MinValueValidator
-from django.db import models
+from django.db import models, transaction
 from django.utils import timezone
 
 from core.storage import private_media_storage
@@ -21,6 +21,7 @@ def normalize_phone(value):
 
 
 class CRMClient(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField("Имя", max_length=160)
     phone = models.CharField("Телефон", max_length=40)
     normalized_phone = models.CharField("Нормализованный телефон", max_length=20, db_index=True)
@@ -76,6 +77,7 @@ class CRMDevice(models.Model):
 
 
 class CRMOrder(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     class Type(models.TextChoices):
         PAID = "paid", "Платный"
         WARRANTY = "warranty", "Гарантийный"
@@ -91,8 +93,8 @@ class CRMOrder(models.Model):
         CANCELED = "canceled", "Отказ / отмена"
 
     TRANSITIONS = {
-        Status.ACCEPTED: {Status.DIAGNOSTIC, Status.CANCELED},
-        Status.DIAGNOSTIC: {Status.APPROVAL, Status.WAITING_PART, Status.REPAIR, Status.CANCELED},
+        Status.ACCEPTED: {Status.DIAGNOSTIC, Status.REPAIR, Status.CANCELED},
+        Status.DIAGNOSTIC: {Status.APPROVAL, Status.WAITING_PART, Status.REPAIR, Status.READY, Status.CANCELED},
         Status.APPROVAL: {Status.WAITING_PART, Status.REPAIR, Status.CANCELED},
         Status.WAITING_PART: {Status.REPAIR, Status.CANCELED},
         Status.REPAIR: {Status.WAITING_PART, Status.READY, Status.CANCELED},
@@ -101,7 +103,7 @@ class CRMOrder(models.Model):
         Status.CANCELED: set(),
     }
 
-    number = models.CharField("Номер заказа", max_length=9, unique=True, editable=False)
+    number = models.CharField("Номер заказа", max_length=9, editable=False)
     client = models.ForeignKey(CRMClient, verbose_name="Клиент", on_delete=models.PROTECT, related_name="orders")
     device = models.ForeignKey(CRMDevice, verbose_name="Устройство", on_delete=models.PROTECT, related_name="orders")
     employee = models.ForeignKey("finance.Employee", verbose_name="Мастер", on_delete=models.PROTECT, related_name="crm_orders", null=True, blank=True)
@@ -109,6 +111,10 @@ class CRMOrder(models.Model):
     order_type = models.CharField("Тип заказа", max_length=20, choices=Type.choices, default=Type.PAID)
     warranty_source_order = models.ForeignKey("self", verbose_name="Исходный гарантийный ремонт", on_delete=models.PROTECT, related_name="warranty_orders", null=True, blank=True)
     status = models.CharField("Статус", max_length=20, choices=Status.choices, default=Status.ACCEPTED, db_index=True)
+    workflow_status = models.ForeignKey("tenancy.OrganizationRepairStatus", on_delete=models.PROTECT, null=True, blank=True, related_name="orders")
+    workflow_revision = models.PositiveIntegerField(default=0)
+    # Existing orders retain the legacy work and readiness rules.
+    work_policy_version = models.PositiveSmallIntegerField(default=1)
     accepted_at = models.DateTimeField("Принят", default=timezone.now)
     ready_at = models.DateTimeField("Готов", null=True, blank=True)
     issued_at = models.DateTimeField("Выдан", null=True, blank=True)
@@ -118,6 +124,8 @@ class CRMOrder(models.Model):
     condition_on_intake = models.TextField("Состояние при приёме", blank=True)
     accessories_on_intake = models.TextField("Комплектность при приёме", blank=True)
     agreed_price = models.DecimalField("Согласованная стоимость", max_digits=12, decimal_places=2, default=Decimal("0.00"), validators=[MinValueValidator(0)])
+    initial_price = models.DecimalField("Стоимость при оформлении", max_digits=12, decimal_places=2,
+                                        null=True, blank=True, validators=[MinValueValidator(0)])
     warranty_days = models.PositiveIntegerField("Гарантия, дней", default=0)
     warranty_started_at = models.DateTimeField("Начало гарантии", null=True, blank=True)
     final_price = models.DecimalField(
@@ -156,12 +164,51 @@ class CRMOrder(models.Model):
         ]
         constraints = [
             models.CheckConstraint(condition=models.Q(agreed_price__gte=0), name="crm_order_price_nonnegative"),
+            models.CheckConstraint(condition=models.Q(initial_price__isnull=True) | models.Q(initial_price__gte=0),
+                                   name="crm_order_initial_price_nonnegative"),
+            models.CheckConstraint(condition=models.Q(work_policy_version__in=(1, 2)), name="crm_order_work_policy_valid"),
+            models.CheckConstraint(condition=models.Q(workflow_status__isnull=True) | models.Q(organization__isnull=False), name="crm_workflow_requires_org"),
+            models.UniqueConstraint(
+                fields=["organization", "number"], condition=models.Q(organization__isnull=False),
+                name="crm_order_org_number_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=["number"], condition=models.Q(organization__isnull=True),
+                name="crm_order_legacy_number_uniq",
+            ),
         ]
+
+    def clean(self):
+        from tenancy.legacy_integration import assign_workshop
+        assign_workshop(type(self), self)
+        super().clean()
+        errors = {}
+        if self.client_id and self.client.organization_id != self.organization_id:
+            errors["client"] = "Клиент должен принадлежать организации ремонта."
+        if self.device_id:
+            if self.client_id and self.device.client_id != self.client_id:
+                errors["device"] = "Устройство должно принадлежать клиенту ремонта."
+            elif self.device.client.organization_id != self.organization_id:
+                errors["device"] = "Устройство должно принадлежать организации ремонта."
+        if errors:
+            raise ValidationError(errors)
 
     @classmethod
     def generate_number(cls):
         alphabet = string.ascii_uppercase + string.digits
         return "R" + "".join(secrets.choice(alphabet) for _ in range(8))
+
+    @staticmethod
+    def tenant_number(value):
+        """Encode a per-organization sequence in the existing nine-character format."""
+        alphabet = string.digits + string.ascii_uppercase
+        if not 1 <= value < 36 ** 8:
+            raise RuntimeError("Пространство номеров ремонта исчерпано.")
+        digits = []
+        for _ in range(8):
+            value, digit = divmod(value, 36)
+            digits.append(alphabet[digit])
+        return "R" + "".join(reversed(digits))
 
     def save(self, *args, **kwargs):
         if self.number:
@@ -172,6 +219,7 @@ class CRMOrder(models.Model):
                 self.number = number
                 return super().save(*args, **kwargs)
         raise RuntimeError("Не удалось сформировать уникальный номер заказа.")
+
 
     @property
     def allowed_next_statuses(self):
@@ -213,8 +261,19 @@ class CRMOrder(models.Model):
         return f"{self.number} · {self.device}"
 
 
+class CRMOrderNumberCounter(models.Model):
+    organization = models.OneToOneField("tenancy.Organization", on_delete=models.PROTECT, related_name="order_number_counter")
+    last_value = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [
+            models.CheckConstraint(condition=models.Q(last_value__lt=36 ** 8), name="crm_order_counter_in_range"),
+        ]
+
+
 class CRMWorkTemplate(models.Model):
-    name = models.CharField("Название", max_length=180, unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    name = models.CharField("Название", max_length=180)
     default_price = models.DecimalField("Цена по умолчанию", max_digits=12, decimal_places=2, default=0, validators=[MinValueValidator(0)])
     description = models.TextField("Описание", blank=True)
     is_active = models.BooleanField("Активен", default=True)
@@ -222,26 +281,36 @@ class CRMWorkTemplate(models.Model):
 
     class Meta:
         ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], condition=models.Q(organization__isnull=False), name="uniq_crm_work_template_org_name"),
+            models.UniqueConstraint(fields=["name"], condition=models.Q(organization__isnull=True), name="uniq_crm_work_template_legacy_name"),
+        ]
 
     def __str__(self):
         return self.name
 
 
 class CRMIssueTemplate(models.Model):
-    name = models.CharField("Название", max_length=180, unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    name = models.CharField("Название", max_length=180)
     text = models.TextField("Текст")
     is_active = models.BooleanField("Активен", default=True)
     sort_order = models.PositiveIntegerField("Порядок", default=0)
 
     class Meta:
         ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], condition=models.Q(organization__isnull=False), name="uniq_crm_issue_org_name"),
+            models.UniqueConstraint(fields=["name"], condition=models.Q(organization__isnull=True), name="uniq_crm_issue_legacy_name"),
+        ]
 
     def __str__(self):
         return self.name
 
 
 class CRMDeviceType(models.Model):
-    name = models.CharField("Название", max_length=100, unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    name = models.CharField("Название", max_length=100)
     is_active = models.BooleanField("Активен", default=True)
     sort_order = models.PositiveIntegerField("Порядок", default=0)
 
@@ -249,12 +318,17 @@ class CRMDeviceType(models.Model):
         verbose_name = "Тип устройства CRM"
         verbose_name_plural = "Типы устройств CRM"
         ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], condition=models.Q(organization__isnull=False), name="uniq_crm_device_type_org_name"),
+            models.UniqueConstraint(fields=["name"], condition=models.Q(organization__isnull=True), name="uniq_crm_device_type_legacy_name"),
+        ]
 
     def __str__(self): return self.name
 
 
 class CRMBrand(models.Model):
-    name = models.CharField("Название", max_length=100, unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    name = models.CharField("Название", max_length=100)
     is_active = models.BooleanField("Активен", default=True)
     sort_order = models.PositiveIntegerField("Порядок", default=0)
 
@@ -262,6 +336,10 @@ class CRMBrand(models.Model):
         verbose_name = "Бренд CRM"
         verbose_name_plural = "Бренды CRM"
         ordering = ["sort_order", "name"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "name"], condition=models.Q(organization__isnull=False), name="uniq_crm_brand_org_name"),
+            models.UniqueConstraint(fields=["name"], condition=models.Q(organization__isnull=True), name="uniq_crm_brand_legacy_name"),
+        ]
 
     def __str__(self): return self.name
 
@@ -282,7 +360,8 @@ class CRMDeviceModel(models.Model):
 
 
 class CRMWarrantyTerm(models.Model):
-    days = models.PositiveIntegerField("Дней", unique=True)
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
+    days = models.PositiveIntegerField("Дней")
     label = models.CharField("Название", max_length=100, blank=True)
     is_active = models.BooleanField("Активен", default=True)
     is_default = models.BooleanField("По умолчанию", default=False)
@@ -292,11 +371,15 @@ class CRMWarrantyTerm(models.Model):
         verbose_name = "Срок гарантии CRM"
         verbose_name_plural = "Сроки гарантии CRM"
         ordering = ["sort_order", "days"]
+        constraints = [
+            models.UniqueConstraint(fields=["organization", "days"], condition=models.Q(organization__isnull=False), name="uniq_crm_warranty_org_days"),
+            models.UniqueConstraint(fields=["days"], condition=models.Q(organization__isnull=True), name="uniq_crm_warranty_legacy_days"),
+        ]
 
     def save(self, *args, **kwargs):
         super().save(*args, **kwargs)
         if self.is_default:
-            type(self).objects.exclude(pk=self.pk).update(is_default=False)
+            type(self).objects.filter(organization_id=self.organization_id).exclude(pk=self.pk).update(is_default=False)
 
     def __str__(self): return self.label or f"{self.days} дней"
 
@@ -331,6 +414,31 @@ class CRMComment(models.Model):
         ordering = ["created_at"]
 
 
+class CRMCustomerPayment(models.Model):
+    class Method(models.TextChoices):
+        CASH = "cash", "Наличные"
+        CARD = "card", "Банковская карта"
+        TRANSFER = "transfer", "Перевод"
+
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT)
+    order = models.ForeignKey(CRMOrder, on_delete=models.PROTECT, related_name="customer_payments")
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    payment_method = models.CharField(max_length=12, choices=Method.choices)
+    received_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_key = models.UUIDField()
+    comment = models.CharField(max_length=500, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-received_at", "-id"]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(amount__gt=0), name="crm_customer_payment_positive"),
+            models.UniqueConstraint(fields=["organization", "operation_key"], name="crm_customer_payment_org_key_uniq"),
+        ]
+        indexes = [models.Index(fields=["organization", "order", "received_at"], name="crm_payment_org_order_date")]
+
+
 class CRMEvent(models.Model):
     class Type(models.TextChoices):
         CREATED = "created", "Заказ создан"
@@ -344,6 +452,8 @@ class CRMEvent(models.Model):
         WARRANTY = "warranty", "Гарантия изменена"
         DOCUMENT = "document", "Документ открыт"
         PART = "part", "Операция с деталью"
+        PAYMENT = "payment", "Получена оплата"
+        ISSUE = "issue", "Выдан клиенту"
 
     order = models.ForeignKey(CRMOrder, on_delete=models.CASCADE, related_name="events")
     author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, related_name="crm_events", null=True, blank=True)
@@ -351,10 +461,42 @@ class CRMEvent(models.Model):
     description = models.CharField("Описание", max_length=500)
     old_value = models.CharField("Было", max_length=255, blank=True)
     new_value = models.CharField("Стало", max_length=255, blank=True)
+    operation_key = models.UUIDField(null=True, blank=True)
+    workflow_from_status = models.ForeignKey(
+        "tenancy.OrganizationRepairStatus", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="outgoing_events",
+    )
+    workflow_to_status = models.ForeignKey(
+        "tenancy.OrganizationRepairStatus", on_delete=models.PROTECT,
+        null=True, blank=True, related_name="incoming_events",
+    )
+    workflow_from_system = models.CharField(max_length=20, null=True, blank=True)
+    workflow_to_system = models.CharField(max_length=20, null=True, blank=True)
+    workflow_from_name = models.CharField(max_length=80, null=True, blank=True)
+    workflow_to_name = models.CharField(max_length=80, null=True, blank=True)
+    workflow_from_revision = models.PositiveIntegerField(null=True, blank=True)
+    workflow_request_hash = models.CharField(max_length=64, null=True, blank=True)
     created_at = models.DateTimeField("Время", auto_now_add=True)
 
     class Meta:
         ordering = ["-created_at", "-id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["order", "operation_key"],
+                condition=models.Q(event_type="price", operation_key__isnull=False),
+                name="crm_price_event_order_operation_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=["order", "operation_key"],
+                condition=models.Q(event_type="issue", operation_key__isnull=False),
+                name="crm_issue_event_order_operation_uniq",
+            ),
+            models.UniqueConstraint(
+                fields=["order", "operation_key"],
+                condition=models.Q(event_type="status", operation_key__isnull=False),
+                name="crm_status_event_order_operation_uniq",
+            ),
+        ]
 
 
 class CRMOrderPartUsage(models.Model):
@@ -420,6 +562,7 @@ class CRMAttachment(models.Model):
 
 
 class CRMDocumentSettings(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     workshop_name = models.CharField("Название", max_length=160, default="Техсфера")
     phone = models.CharField("Телефон", max_length=80, blank=True)
     email = models.EmailField("Email", blank=True)
@@ -450,6 +593,10 @@ class CRMDocumentSettings(models.Model):
         verbose_name = "Настройки документов CRM"
         verbose_name_plural = "Настройки документов CRM"
         permissions = [("manage_crm_settings", "Может управлять настройками CRM")]
+        constraints = [models.UniqueConstraint(
+            fields=["organization"], condition=models.Q(organization__isnull=False),
+            name="crm_document_settings_org_uniq",
+        )]
 
     def save(self, *args, **kwargs):
         if not self.pk and CRMDocumentSettings.objects.exists():
@@ -460,3 +607,9 @@ class CRMDocumentSettings(models.Model):
     def load(cls):
         obj, _ = cls.objects.get_or_create(pk=1)
         return obj
+
+    @classmethod
+    def for_organization(cls, organization):
+        if organization is None or organization.pk is None:
+            raise ValueError("Необходима явная организация.")
+        return cls.objects.filter(organization=organization).first()

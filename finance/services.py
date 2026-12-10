@@ -108,16 +108,23 @@ def resolve_period(request):
     return start, end, preset
 
 
-def financial_summary(start, end):
-    repair_totals = RepairFinance.objects.filter(date__range=(start, end)).aggregate(
+def financial_summary(start, end, organization=None):
+    repairs = RepairFinance.objects.filter(date__range=(start, end))
+    expenses_qs = Expense.objects.filter(date__range=(start, end))
+    income_qs = OtherIncome.objects.filter(date__range=(start, end))
+    if organization is not None:
+        repairs = repairs.filter(organization=organization)
+        expenses_qs = expenses_qs.filter(organization=organization)
+        income_qs = income_qs.filter(organization=organization)
+    repair_totals = repairs.aggregate(
         revenue=Coalesce(Sum("revenue"), ZERO),
         parts=Coalesce(Sum("part_cost"), ZERO),
         margin=Coalesce(Sum("repair_margin"), ZERO),
         salary=Coalesce(Sum("master_salary"), ZERO),
         repair_profit=Coalesce(Sum("workshop_profit"), ZERO),
     )
-    expenses = Expense.objects.filter(date__range=(start, end)).aggregate(v=Coalesce(Sum("amount"), ZERO))["v"]
-    other_income = OtherIncome.objects.filter(date__range=(start, end)).aggregate(v=Coalesce(Sum("amount"), ZERO))["v"]
+    expenses = expenses_qs.aggregate(v=Coalesce(Sum("amount"), ZERO))["v"]
+    other_income = income_qs.aggregate(v=Coalesce(Sum("amount"), ZERO))["v"]
     return {
         **{key: money(value) for key, value in repair_totals.items()},
         "expenses": money(expenses),
@@ -126,8 +133,10 @@ def financial_summary(start, end):
     }
 
 
-def employee_rows(start, end, employee=None):
+def employee_rows(start, end, employee=None, organization=None):
     employees = Employee.objects.all()
+    if organization is not None:
+        employees = employees.filter(organization=organization)
     if employee:
         employees = employees.filter(pk=employee.pk)
     rows = []

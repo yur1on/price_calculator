@@ -20,6 +20,7 @@ from core.image_utils import convert_field_image_to_webp
 
 
 class PhoneBrand(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField("Название бренда", max_length=50, unique=True)
     slug = models.SlugField("Слаг", unique=True)
     logo = models.ImageField("Логотип", upload_to="brands/", blank=True, null=True)  # ← NEW
@@ -76,6 +77,7 @@ class PhoneModel(models.Model):
 
 
 class RepairType(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField("Тип ремонта", max_length=80)
     slug = models.SlugField("Слаг", unique=True)
     default_duration_min = models.PositiveIntegerField("Длительность по умолчанию (мин)", default=60)
@@ -118,6 +120,7 @@ class ModelRepairPrice(models.Model):
 
 
 class ReferralPartner(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField("Партнёр (продавец)", max_length=120)
     contact = models.CharField("Контакты", max_length=120, blank=True)
     code = models.CharField("Код", max_length=16, unique=True)
@@ -184,6 +187,7 @@ class ReferralRedemption(models.Model):
 
 
 class Technician(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     name = models.CharField("Имя мастера", max_length=80)
     skills = models.ManyToManyField(RepairType, verbose_name="Навыки", related_name="technicians")
 
@@ -197,6 +201,7 @@ class Technician(models.Model):
 
 
 class WorkingHour(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     WEEKDAYS = [
         (0, "Понедельник"),
         (1, "Вторник"),
@@ -240,6 +245,7 @@ class TimeOff(models.Model):
 
 
 class Appointment(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     COMBO_DISCOUNT_PER_EXTRA_REPAIR = Decimal("30.00")
     STATUS_CHOICES = [
         ("new", "Новая"),
@@ -410,6 +416,7 @@ class AppointmentItem(models.Model):
 
 
 class WorkshopDayCapacity(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     date = models.DateField("Дата", unique=True)
     capacity_minutes = models.PositiveIntegerField("Мощность, минут", default=720)
     reserve_minutes = models.PositiveIntegerField("Резерв, минут", default=120)
@@ -433,6 +440,7 @@ class WorkshopDayCapacity(models.Model):
 
 
 class BookingBlock(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     date = models.DateField("Дата", db_index=True)
     start_time = models.TimeField("Начало")
     end_time = models.TimeField("Окончание")
@@ -456,6 +464,7 @@ class BookingBlock(models.Model):
 
 
 class PageView(models.Model):
+    organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     path = models.CharField(max_length=255, db_index=True)
     user_agent = models.TextField(blank=True)
     ip_address = models.GenericIPAddressField(blank=True, null=True)

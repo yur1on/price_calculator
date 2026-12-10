@@ -48,6 +48,14 @@ def is_client(user):
 
 def account_landing_url(user):
     """Return the safe first page for an authenticated account."""
+    from django.conf import settings
+    if getattr(settings, "CRM_REACT_ENABLED", True):
+        from tenancy.models import OrganizationMember
+        memberships = OrganizationMember.objects.filter(user=user, organization__slug="tehsfera")
+        if memberships.filter(status="invited").exists():
+            return reverse("crm_invitations")
+        if memberships.filter(status="approved").exists():
+            return reverse("crm_entry")
     if is_tehsfera_admin(user):
         return reverse("workbench")
     if is_approved_master(user):

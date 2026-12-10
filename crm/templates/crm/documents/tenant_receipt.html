@@ -1,0 +1,4 @@
+{% extends "crm/documents/receipt.html" %}
+{% block document_back %}
+<a href="{% url 'tenant_crm:repair_react_order_detail' slug=request.organization.slug pk=order.pk %}">К ремонту</a>
+{% endblock %}

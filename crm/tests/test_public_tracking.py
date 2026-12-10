@@ -167,7 +167,7 @@ class PublicRepairStatusTests(TestCase):
         self.order.save(update_fields=["status", "warranty_days", "warranty_started_at", "issued_at", "updated_at"])
         response = self.post()
         self.assertContains(response, "Гарантия Tehsfera")
-        self.assertContains(response, (timezone.now() + timedelta(days=90)).strftime("%d.%m.%Y"))
+        self.assertContains(response, (timezone.localtime(timezone.now()) + timedelta(days=90)).strftime("%d.%m.%Y"))
         self.assertNotContains(response, "Гарантия поставщика")
 
     def test_failed_attempts_are_rate_limited_without_revealing_order(self):

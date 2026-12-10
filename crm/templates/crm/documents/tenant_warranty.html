@@ -1,0 +1,3 @@
+{% extends "crm/documents/warranty.html" %}
+{% block document_back %}<a href="{% url 'tenant_crm:repair_react_order_detail' slug=request.organization.slug pk=order.pk %}">К ремонту</a>{% endblock %}
+{% block document_scripts %}{% if auto_print %}<script>window.addEventListener("load", () => { window.setTimeout(() => window.print(), 250); }, { once: true });</script>{% endif %}{% endblock %}

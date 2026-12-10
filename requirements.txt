@@ -18,3 +18,7 @@ sqlparse==0.5.3
 typing_extensions==4.15.0
 gunicorn>=21.2,<22
 whitenoise[brotli]>=6.7
+
+cryptography>=45,<47
+pypdf>=7.2,<8
+python-dotenv>=1.1,<2

@@ -1,0 +1,4 @@
+{% extends "crm/documents/act.html" %}
+{% block document_back %}<a href="{% url 'tenant_crm:repair_react_order_detail' slug=request.organization.slug pk=order.pk %}">К ремонту</a>{% endblock %}
+{% block document_style %}.document-brand{display:flex;align-items:flex-start;gap:12px}.document-logo{display:block;max-width:120px;max-height:48px;object-fit:contain}{% endblock %}
+{% block document_header %}<header><div class="document-brand">{% if organization_logo_url %}<img class="document-logo" src="{{ organization_logo_url }}" alt="Логотип {{ settings.workshop_name }}">{% endif %}<div><b>{{ settings.workshop_name }}</b><div>{{ settings.address }}</div>{% include 'crm/documents/contact_line.html' %}</div></div><div><b>{{ document_title }}</b><br>Заказ {{ order.number }}</div></header>{% endblock %}
