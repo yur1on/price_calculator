@@ -50,10 +50,12 @@ def _notify_order_status_safely(order_id, status):
     try:
         from notify_tg.services import notify_order_status
         notify_order_status(order_id, status)
-    except Exception:
+    except Exception as exc:
         # Telegram must never roll back or break the repair workflow.
         import logging
-        logging.getLogger(__name__).exception("CRM Telegram notification failed for order_id=%s", order_id)
+        logging.getLogger(__name__).warning(
+            "CRM Telegram notification failed for order_id=%s (%s)", order_id, type(exc).__name__
+        )
 
 
 def _finance_repair_for_order(order):

@@ -25,28 +25,13 @@ if [ "$db_ready" != "1" ]; then
   exit 1
 fi
 
-python manage.py migrate --noinput
-python manage.py collectstatic --noinput
-
-# Посев демо-данных отключён по умолчанию, включается только переменной окружения.
-if [ "${SEED_DATA:-0}" = "1" ]; then
-  echo "Seeding demo data via repairs/seed_repairs.py ..."
-  python - <<'PY'
-import os, django
-os.environ.setdefault("DJANGO_SETTINGS_MODULE","core.settings")
-django.setup()
-try:
-    # Позови нужную функцию из repairs/seed_repairs.py
-    # если у тебя другая — поправь имя ниже.
-    from repairs.seed_repairs import seed as run_seed
-except Exception:
-    # Если модуля или функции нет — просто выходим без ошибки.
-    print("seed_repairs module or function not found, skip.")
-else:
-    run_seed()
-    print("Seed completed.")
-PY
+if [ "${SEED_DATA:-0}" != "0" ]; then
+  echo "SEED_DATA is forbidden in the production container" >&2
+  exit 1
 fi
+
+# Migrations and collectstatic are explicit deployment steps.
+# Starting/restarting web must never mutate PostgreSQL.
 
 echo "Starting Gunicorn..."
 exec gunicorn core.wsgi:application --bind 0.0.0.0:8000 --workers 3 --timeout 60

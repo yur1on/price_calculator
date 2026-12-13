@@ -116,8 +116,11 @@ def sync_referral_on_appointment_save(sender, instance: Appointment, created: bo
             try:
                 from notify_tg.services import notify_appointment_created
                 notify_appointment_created(appointment_id)
-            except Exception:
-                logger.exception("Client appointment notification failed for appointment_id=%s", appointment_id)
+            except Exception as exc:
+                logger.warning(
+                    "Client appointment notification failed for appointment_id=%s (%s)",
+                    appointment_id, type(exc).__name__,
+                )
 
         transaction.on_commit(lambda: _notify_client_after_commit(instance.id))
 

@@ -95,7 +95,7 @@ async def _reply(update: Update, text: str, full_keyboard: bool, parse_mode: str
         await msg.reply_text(text, reply_markup=reply_kb(full_keyboard), parse_mode=parse_mode)
     except Exception:
         # чтобы бот не "молчал" при ошибках Telegram API
-        logger.exception("TG send failed (len=%s, parse_mode=%s)", len(text or ""), parse_mode)
+        logger.warning("TG send failed (len=%s, parse_mode=%s)", len(text or ""), parse_mode)
 
 
 # =========================
@@ -290,7 +290,8 @@ async def on_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def on_error(update: object, context: ContextTypes.DEFAULT_TYPE):
-    logger.exception("Ошибка в боте", exc_info=context.error)
+    # Telegram/HTTP exception strings may include the bot-token URL.
+    logger.error("Ошибка в боте (%s)", type(context.error).__name__)
 
 
 # =========================
@@ -305,10 +306,8 @@ class Command(BaseCommand):
             self.stdout.write(self.style.ERROR("TELEGRAM_BOT_TOKEN не задан"))
             return
 
-        logging.basicConfig(
-            format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
-            level=logging.INFO,
-        )
+        logging.getLogger("httpx").setLevel(logging.WARNING)
+        logging.getLogger("httpcore").setLevel(logging.WARNING)
 
         app = ApplicationBuilder().token(token).build()
 

@@ -254,6 +254,8 @@ TELEGRAM_ADMIN_CHAT_IDS = os.getenv("TELEGRAM_ADMIN_CHAT_IDS", "")
 
 # Флаг автозасева демо-данных
 SEED_DATA = os.getenv("SEED_DATA", "0") in ("1", "true", "True")
+if SEED_DATA and not DEBUG:
+    raise RuntimeError("SEED_DATA is forbidden when DJANGO_DEBUG is false")
 
 # ──────────────────────────────────────────────────────────────
 # SECURITY для продакшена (включаются когда DEBUG=False)
@@ -288,10 +290,12 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {
         "simple": {
+            "()": "core.logging_filters.SecretRedactingFormatter",
             "format": "[{levelname}] {name}: {message}",
             "style": "{",
         },
         "verbose": {
+            "()": "core.logging_filters.SecretRedactingFormatter",
             "format": "{asctime} [{levelname}] {name}: {message}",
             "style": "{",
             "datefmt": "%Y-%m-%d %H:%M:%S",
@@ -306,6 +310,10 @@ LOGGING = {
     "root": {
         "handlers": ["console"],
         "level": LOG_LEVEL,
+    },
+    "loggers": {
+        "httpx": {"handlers": ["console"], "level": "WARNING", "propagate": False},
+        "httpcore": {"handlers": ["console"], "level": "WARNING", "propagate": False},
     },
 }
 # Internal single-workshop CRM.

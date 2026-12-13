@@ -1,20 +1,87 @@
-name: Deploy to VPS
+name: Verify and manually deploy TEHSFERA
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_production:
+        description: 'Deploy production after checks (requires completed first cutover)'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
 
 concurrency:
-  group: deploy-to-vps
-  cancel-in-progress: true
+  group: tehsfera-production
+  cancel-in-progress: false
 
 jobs:
-  deploy:
+  checks:
     runs-on: ubuntu-latest
-
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: tehsfera_ci
+          POSTGRES_USER: tehsfera_ci
+          POSTGRES_PASSWORD: ci_placeholder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tehsfera_ci -d tehsfera_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
     steps:
-      - name: Deploy over SSH
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/repair/package-lock.json
+      - name: Backend checks and tests
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret
+          DJANGO_DEBUG: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_NAME: tehsfera_ci
+          DB_USER: tehsfera_ci
+          DB_PASSWORD: ci_placeholder
+        run: |
+          python -m pip install -r requirements.txt
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          CRM_REACT_ENABLED=0 python manage.py test --noinput
+          CRM_REACT_ENABLED=1 python manage.py test tenancy.test_react_operations tenancy.test_react_orders tenancy.test_react_settings tenancy.test_financial_adapter tenancy.test_salary_advances --noinput
+      - name: TypeScript, React tests and build
+        working-directory: frontend/repair
+        run: |
+          npm ci
+          npm test
+          npm run build:django
+      - name: Validate production Compose without printing secrets
+        env:
+          DB_NAME: ci_database
+          DB_USER: ci_user
+          DB_PASSWORD: ci_placeholder
+          DJANGO_SECRET_KEY: ci_placeholder
+        run: docker compose -p tehsfera -f docker-compose.yml config --quiet
+      - name: Shell syntax
+        run: bash -n docker/entrypoint.sh scripts/*.sh
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.deploy_production == true
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy after server preflight
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.DEPLOY_HOST }}
@@ -24,24 +91,17 @@ jobs:
           script_stop: true
           script: |
             set -euo pipefail
-
             cd /home/deploy/apps/tehsfera
-
-            # Если это «чистая» машина — клонируем.
-            if [ ! -d .git ]; then
-              git clone https://github.com/yur1on/price_calculator.git .
-            fi
-
-            # Обновляемся до свежего main
-            git fetch --all --prune
-            git reset --hard origin/main
-
-            # Убедимся, что лежит .env.prod
-            test -f .env.prod || { echo "ERROR: /home/deploy/apps/tehsfera/.env.prod не найден"; exit 1; }
-
-            # Пересборка и запуск
-            docker compose -f docker-compose.prod.yml up -d --build
-
-            # Быстрый статус и немного диагностики
-            docker compose -f docker-compose.prod.yml ps
-            git rev-parse HEAD
+            exec 9>.deploy.lock
+            flock -n 9 || { echo 'Another deployment is running'; exit 1; }
+            test "$(git branch --show-current)" = main
+            test -z "$(git status --porcelain --untracked-files=no)"
+            test "$(git ls-files .env media private_media | wc -l | tr -d ' ')" = 0 || {
+              echo 'One-time tracked-data cutover is required; see DEPLOYMENT_SAFETY.md'
+              exit 1
+            }
+            test -f .env
+            test -d /home/deploy/backups/tehsfera
+            git fetch origin main
+            git merge --ff-only origin/main
+            CONFIRM_TEHSFERA_DEPLOY=yes TEHSFERA_BACKUP_DIR=/home/deploy/backups/tehsfera ./scripts/deploy_production.sh

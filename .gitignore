@@ -21,3 +21,13 @@ private_media/
 **/node_modules
 
 /db.sqlite3
+/media/
+/staticfiles/
+*.sqlite3
+*.sqlite3-*
+*.db
+*.bak
+*.backup
+/.deploy-state/
+/.deploy.lock
+*.pgdump
