@@ -6,7 +6,7 @@ import {
   searchIntakeClients, type IntakeClient, type IntakeDevice, type IntakeOptions,
 } from './api'
 
-type Props = {createUrl?: string; apiUrl: string; reactOrdersUrl: string; legacyCreateUrl: string; csrfToken: string; onClose: () => void; onDirtyChange: (dirty: boolean) => void}
+type Props = {clientApiUrl?: string; createUrl?: string; apiUrl: string; reactOrdersUrl: string; legacyCreateUrl: string; csrfToken: string; onClose: () => void; onDirtyChange: (dirty: boolean) => void}
 type Fields = Record<string, string>
 
 const initial: Fields = {
@@ -31,7 +31,7 @@ function TextArea({name, label, value, error, onChange, disabled, primary = fals
   return <label className={`repair-intake-field${primary ? ' is-primary' : ''}${error?.length ? ' is-invalid' : ''}`} data-primary-field={primary ? name : undefined} data-required={required || undefined}><span className="repair-intake-field-label">{label}{primary && <em>{required ? 'Обязательно' : 'Основное'}</em>}</span><textarea name={name} value={value} onChange={event => onChange(event.target.value)} rows={3} disabled={disabled} aria-required={required || undefined} aria-invalid={Boolean(error?.length)}/>{error?.length ? <small className="repair-intake-field-error" role="alert">{error.join(' ')}</small> : null}</label>
 }
 
-export default function OrderNewPage({apiUrl, reactOrdersUrl, legacyCreateUrl, csrfToken, onClose, onDirtyChange, createUrl}: Props) {
+export default function OrderNewPage({apiUrl, reactOrdersUrl, legacyCreateUrl, csrfToken, onClose, onDirtyChange, createUrl, clientApiUrl}: Props) {
   const dialogRef = useRef<HTMLDivElement>(null)
   const dirtyRef = useRef(false)
   const [options, setOptions] = useState<IntakeOptions | null>(null)
@@ -112,7 +112,7 @@ export default function OrderNewPage({apiUrl, reactOrdersUrl, legacyCreateUrl, c
     setLoadError('')
     loadIntakeOptions(apiUrl, controller.signal).then(data => {
       setOptions(data)
-      setFields(current => ({...current, token: data.token,
+      setFields(current => ({...current, ...data.prefill, token: data.token,
         warranty_days: current.warranty_days || (data.default_warranty_days === null ? '' : String(data.default_warranty_days))}))
     }).catch(reason => {
       if (!controller.signal.aborted) setLoadError(reason instanceof Error ? reason.message : 'Не удалось загрузить форму.')
@@ -126,7 +126,7 @@ export default function OrderNewPage({apiUrl, reactOrdersUrl, legacyCreateUrl, c
     const timer = window.setTimeout(() => {
       setClientSearchPending(true)
       setClientSearchError('')
-      searchIntakeClients(apiUrl, query.trim(), controller.signal).then(setClients).catch(reason => {
+      searchIntakeClients(clientApiUrl || apiUrl, query.trim(), controller.signal).then(setClients).catch(reason => {
         if (!controller.signal.aborted) setClientSearchError(reason instanceof Error ? reason.message : 'Поиск не удался.')
       }).finally(() => {if (!controller.signal.aborted) setClientSearchPending(false)})
     }, 250)
@@ -137,7 +137,7 @@ export default function OrderNewPage({apiUrl, reactOrdersUrl, legacyCreateUrl, c
     if (!selectedClient) {setDevices([]); setHasMoreDevices(false); setDeviceError(''); return}
     const controller = new AbortController()
     setDeviceError('')
-    loadIntakeDevices(apiUrl, selectedClient.id, devicePage, controller.signal).then(result => {
+    loadIntakeDevices(clientApiUrl || apiUrl, selectedClient.id, devicePage, controller.signal).then(result => {
       setDevices(current => devicePage === 1 ? result.devices : [...current, ...result.devices])
       setHasMoreDevices(result.has_next)
     }).catch(reason => {

@@ -80,6 +80,9 @@ def _repair_context(request):
         else:
             active_master = True
 
+    from accounts.access import is_tehsfera_admin
+    legacy_planning = request.organization.slug == "tehsfera" and (owner or admin or active_master) and (
+        is_tehsfera_admin(request.user) or request.user.has_perm("crm.access_crm"))
     codes = FinancialPermissionGrant.Code
     sections = {
         "overview": True,
@@ -101,6 +104,10 @@ def _repair_context(request):
         },
         "role": {"code": role, "label": member.get_role_display()},
         "sections": sections,
+        "planning_links": ([
+            {"title": "Записи на ремонт", "url": reverse("tenant_crm:repair_react_appointments", kwargs={"slug": request.organization.slug}), "kind": "appointments"},
+            {"title": "Загрузка мастерской", "url": reverse("tenant_crm:repair_react_capacity", kwargs={"slug": request.organization.slug}), "kind": "capacity"},
+        ] if legacy_planning else []),
         "finance_mode": "overview" if grant(codes.VIEW_FINANCE) else "entries" if grant(codes.MANAGE_INCOME_EXPENSE) else "none",
         "payroll_mode": "full" if grant(codes.VIEW_ALL_PAYROLL) or grant(codes.MANAGE_PAYROLL) else "distributed" if grant(codes.MANAGE_INCOME_EXPENSE) else "none",
         "can_view_distributions": grant(codes.VIEW_FINANCE) or grant(codes.MANAGE_INCOME_EXPENSE),
@@ -124,6 +131,11 @@ def dashboard(request, slug):
     if assignee and (not assignee.isascii() or not assignee.isdecimal() or len(assignee) > 18 or int(assignee) < 1):
         return JsonResponse({"error": "Неизвестный исполнитель."}, status=400)
     rows = orders_visible_to_member(request.organization, request.user, request.tenant.member, query)
+    kind = request.GET.get("kind", "all")
+    if kind not in ("all", "normal", "quick"):
+        return JsonResponse({"error": "Неизвестный тип ремонта."}, status=400)
+    if kind != "all":
+        rows = rows.filter(is_quick=kind == "quick")
     if assignee:
         rows = rows.filter(employee_id=int(assignee))
     try:
@@ -157,8 +169,8 @@ def dashboard(request, slug):
         recent.append({
             "id": order["id"],
             "number": order["number"],
-            "client": order["client__name"],
-            "device": order["device_name"],
+            "client": order["quick_service_name"] if order["is_quick"] else order["client__name"],
+            "device": order["device_name"], "is_quick": order["is_quick"],
             "issue_description": order["issue_description"],
             "assignee": order["employee__name"],
             "status": order["status"],
@@ -187,12 +199,15 @@ def orders(request, slug):
     view = request.GET.get("view", "all")
     assignee = request.GET.get("assignee", "")
     sort = request.GET.get("sort", "newest")
+    repair_kind = request.GET.get("kind", "all")
+    if repair_kind not in ("all", "normal", "quick"):
+        return JsonResponse({"error": "Неизвестный тип ремонта."}, status=400)
     page_text = request.GET.get("page", "1")
     if len(query) > 160:
         return JsonResponse({"error": "Поисковый запрос слишком длинный."}, status=400)
     if status and status not in CRMOrder.Status.values:
         return JsonResponse({"error": "Неизвестный статус заказа."}, status=400)
-    if view not in ("all", "accepted", "working", "ready", "issued"):
+    if view not in ("all", "accepted", "working", "ready", "issued", "annulled"):
         return JsonResponse({"error": "Неизвестное представление заказов."}, status=400)
     if assignee and (not assignee.isascii() or not assignee.isdecimal() or len(assignee) > 18 or int(assignee) < 1):
         return JsonResponse({"error": "Неизвестный исполнитель."}, status=400)
@@ -200,7 +215,11 @@ def orders(request, slug):
         return JsonResponse({"error": "Неизвестный порядок сортировки."}, status=400)
     if not page_text.isascii() or not page_text.isdecimal() or len(page_text) > 8 or int(page_text) < 1:
         return JsonResponse({"error": "Неверный номер страницы."}, status=400)
-    rows = orders_visible_to_member(request.organization, request.user, request.tenant.member, query)
+    rows = orders_visible_to_member(request.organization, request.user, request.tenant.member, query, include_annulled=view == "annulled")
+    if repair_kind != "all":
+        rows = rows.filter(is_quick=repair_kind == "quick")
+    if view == "annulled":
+        rows = rows.filter(annulment__isnull=False)
     assignee_source = rows if not query else orders_visible_to_member(
         request.organization, request.user, request.tenant.member,
     )
@@ -242,7 +261,7 @@ def orders(request, slug):
         items.append({
             "id": row["id"], "number": row["number"],
             "accepted_at": timezone.localtime(row["accepted_at"], zone).isoformat(),
-            "client": row["client__name"], "device": row["device_name"],
+            "client": row["quick_service_name"] if row["is_quick"] else row["client__name"], "device": row["device_name"], "is_quick": row["is_quick"],
             "issue_description": row["issue_description"],
             "status": row["status"],
             "status_label": row["status_label"] if row["workflow_status_id"] else system_display.get(
@@ -258,7 +277,7 @@ def orders(request, slug):
         })
     return JsonResponse({
         "timezone": str(zone),
-        "filters": {"q": query, "status": status, "view": view, "assignee": assignee, "sort": sort},
+        "filters": {"q": query, "status": status, "view": view, "assignee": assignee, "sort": sort, "kind": repair_kind},
         "statuses": [{"value": value, "label": label} for value, label in CRMOrder.Status.choices],
         "assignees": [{"id": item["employee_id"], "name": item["employee__name"]} for item in assignees],
         "pagination": {
@@ -266,13 +285,12 @@ def orders(request, slug):
             "total_pages": page.num_pages, "has_next": result.has_next(), "has_previous": result.has_previous(),
         },
         "can_create": request.tenant.role in (OrganizationMember.Role.OWNER, OrganizationMember.Role.ADMIN, OrganizationMember.Role.MASTER),
+        "can_quick_create": request.tenant.role in (OrganizationMember.Role.OWNER, OrganizationMember.Role.MASTER),
         "orders": items,
     })
 
 
 def _order_status_choices(organization, order, member, *, with_color=False):
-    if member.role == OrganizationMember.Role.MASTER and member.employee_id != order["employee_id"]:
-        return []
     return [
         {"value": target.system_state, "label": target.name,
          **({"workflow_status_id": str(target.pk)} if not target.is_system else {}),
@@ -391,7 +409,8 @@ def order_detail(request, slug, pk):
     _repair_context(request)
     member = request.tenant.member
     order = order_visible_to_member(request.organization, request.user, member, pk)
-    master_can_write = member.role != OrganizationMember.Role.MASTER or member.employee_id == order["employee_id"]
+    annulled = CRMOrder.objects.filter(pk=pk, annulment__isnull=False).exists()
+    master_can_write = not annulled
     try:
         zone = ZoneInfo(request.organization.time_zone)
     except ZoneInfoNotFoundError:
@@ -469,18 +488,22 @@ def order_detail(request, slug, pk):
         member_users = OrganizationMember.objects.filter(organization=request.organization).values("user_id")
         events = CRMEvent.objects.filter(
             order_id=pk, order__organization=request.organization,
-            event_type__in=(CRMEvent.Type.STATUS, CRMEvent.Type.ISSUE, CRMEvent.Type.EMPLOYEE, CRMEvent.Type.WORK),
+            event_type__in=((CRMEvent.Type.CREATED, CRMEvent.Type.PRICE, CRMEvent.Type.PART, CRMEvent.Type.PAYMENT, CRMEvent.Type.STATUS) if order["is_quick"] else (CRMEvent.Type.STATUS, CRMEvent.Type.ISSUE, CRMEvent.Type.EMPLOYEE, CRMEvent.Type.WORK)),
         ).filter(Q(author__isnull=True) | Q(author_id__in=member_users)).select_related("author").order_by("-created_at", "-pk")[:100]
     else:
         events = history_for_member(request.organization, request.user, member, pk).select_related("author").order_by("-created_at", "-pk")[:100]
-    allowed_statuses = _order_status_choices(request.organization, order, member)
+    if order["is_quick"] and member.role == OrganizationMember.Role.MASTER:
+        events = CRMEvent.objects.filter(order_id=pk, order__organization=request.organization,
+            event_type__in=(CRMEvent.Type.CREATED, CRMEvent.Type.STATUS, CRMEvent.Type.ISSUE)
+        ).select_related("author").order_by("-created_at", "-pk")[:100]
+    allowed_statuses = [] if annulled else _order_status_choices(request.organization, order, member)
     unfinished_tasks, completion_warning_rows = completion_warnings(
         CRMOrder.objects.get(pk=pk, organization=request.organization)
     )
     completion_state = saved_completion_readiness(CRMOrder.objects.get(pk=pk, organization=request.organization))
-    from .document_services import effective_document_contacts, require_document_owner
+    from .document_services import effective_document_contacts, require_document_printer
     try:
-        require_document_owner(organization=request.organization, user=request.user, member=member)
+        require_document_printer(organization=request.organization, user=request.user, member=member)
         can_print_documents = True
     except PermissionDenied:
         can_print_documents = False
@@ -547,11 +570,11 @@ def order_detail(request, slug, pk):
         )
     can_pay = bool(
         can_accept_payment and summary and summary["final_confirmed"] and summary["reconciled"]
-        and summary["remaining"] > 0 and order["status"] not in (CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED)
+        and summary["remaining"] > 0 and not annulled and (order["status"] not in (CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED) or order["is_quick"])
     )
     readiness = issue_readiness(
         organization=request.organization, user=request.user, member=member, order_id=pk,
-    ) if can_issue_repair else None
+    ) if can_issue_repair and not annulled else None
     can_issue = bool(readiness and readiness["can_issue"])
     can_open_issue = bool(readiness and order["status"] == CRMOrder.Status.READY)
     completion_event = CRMEvent.objects.filter(
@@ -568,6 +591,7 @@ def order_detail(request, slug, pk):
     )
     return JsonResponse({
         "id": order["id"], "number": order["number"], "status": order["status"],
+        "is_quick": order["is_quick"], "quick_service_name": order["quick_service_name"], "internal_note": order["internal_note"] if order["is_quick"] else "",
         "work_policy_version": CRMOrder.objects.filter(pk=pk, organization=request.organization).values_list("work_policy_version", flat=True).get(),
         "task_api_url": reverse("tenant_crm:repair_react_tasks_api", kwargs={"slug": slug, "pk": pk}),
         "agreement_api_url": reverse("tenant_crm:repair_react_work_agreement_api", kwargs={"slug": slug, "pk": pk}),
@@ -578,14 +602,14 @@ def order_detail(request, slug, pk):
         "ready_at": local_iso(order["ready_at"]), "issued_at": local_iso(order["issued_at"]),
         "warranty_days": order["warranty_days"],
         "warranty_url": reverse("tenant_crm:warranty", kwargs={"slug": slug, "pk": pk})
-        if order["status"] == CRMOrder.Status.ISSUED and (can_issue_repair or can_print_documents) and documents_configured else None,
-        "document_urls": {"receipt": reverse("tenant_crm:receipt", kwargs={"slug": slug, "pk": pk}) if can_print_documents and documents_configured else None,
-                          "act": reverse("tenant_crm:act", kwargs={"slug": slug, "pk": pk}) if can_print_documents and documents_configured else None},
+        if order["status"] == CRMOrder.Status.ISSUED and (can_issue_repair or can_print_documents) and documents_configured and not order["is_quick"] else None,
+        "document_urls": {"receipt": reverse("tenant_crm:receipt", kwargs={"slug": slug, "pk": pk}) if can_print_documents and documents_configured and not order["is_quick"] else None,
+                          "act": reverse("tenant_crm:act", kwargs={"slug": slug, "pk": pk}) if can_print_documents and documents_configured and not order["is_quick"] else None},
         "document_unavailable_reason": "Заполните реквизиты мастерской" if can_print_documents and not documents_configured else "Нет права печати",
         "warranty_unavailable_reason": "Заполните реквизиты мастерской" if (can_print_documents or can_issue_repair) and not documents_configured else "Нет права печати",
         "client": {"name": order["client__name"], "phone": order["client__phone"],
                    "react_url": reverse("tenant_crm:repair_react_client_detail", kwargs={"slug": slug, "client_pk": order["client_id"]})
-                   if member.role in (OrganizationMember.Role.OWNER, OrganizationMember.Role.ADMIN, OrganizationMember.Role.MASTER) else None},
+                   if order["client_id"] and member.role in (OrganizationMember.Role.OWNER, OrganizationMember.Role.ADMIN, OrganizationMember.Role.MASTER) else None},
         "device": {"name": order["device_name"], "type": order["device__device_type"],
                    "brand": order["device__brand"], "model": order["device__model"],
                    "serial_number": order["device__serial_number"], "imei": order["device__imei"]},
@@ -615,6 +639,7 @@ def order_detail(request, slug, pk):
         "payment": {
             "due": str(summary["due"]), "paid": str(summary["paid"]),
             "remaining": str(summary["remaining"]), "reconciled": summary["reconciled"],
+            "overpayment": str(summary["overpayment"]),
             "history": [{"id": row.pk, "amount": str(row.amount),
                          "method": row.get_payment_method_display(), "comment": row.comment,
                          "received_at": local_iso(row.received_at)} for row in payment_rows] if can_view_payment_history else None,
@@ -678,8 +703,10 @@ def order_detail(request, slug, pk):
                            "current_member_id": next((item["member_id"] for item in assignment_options if order["employee_id"] is not None and item["employee_id"] == order["employee_id"]), None),
                            "url": reverse("tenant_crm:repair_react_order_assign_api", kwargs={"slug": slug, "pk": pk})},
         },
+        "annulled": annulled,
+        "annul_url": reverse("tenant_crm:order_annul", kwargs={"slug": slug, "pk": pk}) if member.role == OrganizationMember.Role.OWNER and not annulled else None,
         "django_url": reverse("tenant_crm:order_edit", kwargs={"slug": slug, "pk": pk})
-        if master_can_write and order["status"] not in {CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED} else None,
+        if master_can_write and order["status"] != CRMOrder.Status.CANCELED else None,
     })
 
 
@@ -841,6 +868,9 @@ def shell(request, slug, pk=None, client_pk=None, supplier_pk=None):
     _repair_context(request)
     if request.resolver_match.url_name in {"repair_react_shell", "repair_react_entry"}:
         return redirect("tenant_crm:repair_react_orders", slug=slug)
+    if request.resolver_match.url_name in {"repair_react_appointments", "repair_react_capacity"}:
+        from .repair_planning_api import access
+        access(request)
     is_new = request.resolver_match.url_name == "repair_react_order_new"
     if is_new:
         from .intake_services import require_intake_create
@@ -971,5 +1001,5 @@ def shell(request, slug, pk=None, client_pk=None, supplier_pk=None):
         "intake_api_url": reverse("tenant_crm:repair_intake_options", kwargs={"slug": slug}),
         "legacy_url": reverse("workbench"),
         "csrf_token": get_token(request),
-        "page": "order_detail" if pk is not None else "client_detail" if client_pk is not None else "supplier_detail" if supplier_pk is not None else "suppliers" if request.resolver_match.url_name == "repair_react_suppliers" else "clients" if request.resolver_match.url_name == "repair_react_clients" else "services" if request.resolver_match.url_name == "repair_react_services" else "stock" if request.resolver_match.url_name == "repair_react_stock" else "analytics" if request.resolver_match.url_name == "repair_react_analytics" else "finance" if request.resolver_match.url_name == "repair_react_finance" else "employees" if request.resolver_match.url_name == "repair_react_employees" else "settings" if request.resolver_match.url_name == "repair_react_settings" else "my_salary" if request.resolver_match.url_name == "repair_react_my_salary" else "distributed" if request.resolver_match.url_name == "repair_react_distributions" else "payroll" if request.resolver_match.url_name == "repair_react_payroll" else "order_new" if is_new else "orders",
+        "page": "appointments" if request.resolver_match.url_name == "repair_react_appointments" else "capacity" if request.resolver_match.url_name == "repair_react_capacity" else "order_detail" if pk is not None else "client_detail" if client_pk is not None else "supplier_detail" if supplier_pk is not None else "suppliers" if request.resolver_match.url_name == "repair_react_suppliers" else "clients" if request.resolver_match.url_name == "repair_react_clients" else "services" if request.resolver_match.url_name == "repair_react_services" else "stock" if request.resolver_match.url_name == "repair_react_stock" else "analytics" if request.resolver_match.url_name == "repair_react_analytics" else "finance" if request.resolver_match.url_name == "repair_react_finance" else "employees" if request.resolver_match.url_name == "repair_react_employees" else "settings" if request.resolver_match.url_name == "repair_react_settings" else "my_salary" if request.resolver_match.url_name == "repair_react_my_salary" else "distributed" if request.resolver_match.url_name == "repair_react_distributions" else "payroll" if request.resolver_match.url_name == "repair_react_payroll" else "order_new" if is_new else "orders",
     })

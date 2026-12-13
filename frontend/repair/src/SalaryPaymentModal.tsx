@@ -67,15 +67,15 @@ export default function SalaryPaymentModal({apiUrl, csrfToken, initialEmployee, 
 
   const selected = options?.employees.find(row => String(row.id) === employee)
   return <div className="repair-payroll-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) dismiss()}}>
-    <div ref={dialog} className="repair-payroll-modal" role="dialog" aria-modal="true" aria-labelledby="payroll-payment-title">
-      <h2 id="payroll-payment-title">Выплатить зарплату</h2>
+    <div ref={dialog} className="repair-payroll-modal payroll-payment-dialog" role="dialog" aria-modal="true" aria-labelledby="payroll-payment-title">
+      <div className="payroll-form-heading"><div><h2 id="payroll-payment-title">Выплатить зарплату</h2><p>Сотрудник, сумма и дата выплаты</p></div><button type="button" className="repair-intake-close" aria-label="Закрыть" disabled={saving} onClick={dismiss}>×</button></div>
       {!options ? <p role="status">Загружаем форму…</p> : <form onSubmit={submit}>
         <label>Сотрудник<select ref={firstInput} name="employee" required value={employee} onChange={event => setEmployee(event.target.value)}>
           {options.employees.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}
         </select></label>
-        {selected && <p className="repair-payroll-note">{selected.settlement?.label || 'Текущий баланс'}: {(selected.settlement?.amount || selected.debt).replace('.', ',')} BYN</p>}
-        <label>Дата<input name="date" type="date" required value={date} onChange={event => setDate(event.target.value)}/></label>
-        <label>Сумма<input name="amount" type="number" min="0.01" step="0.01" required value={value} onChange={event => setValue(event.target.value)}/></label>
+        {selected && <p className="repair-payroll-note">{selected.debt === '0.00' ? 'Нет задолженности' : `${selected.settlement?.label || 'Текущий баланс'}: ${(selected.settlement?.amount || selected.debt).replace('.', ',')} BYN`}</p>}
+        <div className="payroll-date-grid"><label>Дата<input name="date" type="date" required value={date} onChange={event => setDate(event.target.value)}/></label>
+        <label>Сумма<input name="amount" type="number" min="0.01" step="0.01" required value={value} onChange={event => setValue(event.target.value)}/></label></div>
         <label>Комментарий<textarea name="comment" rows={3} value={comment} onChange={event => setComment(event.target.value)}/></label>
         <p className="repair-payroll-note">Выплата учитывается в общем долге сотруднику и не закрепляется за расчётным периодом.</p>
         {error && <p role="alert" className="repair-payroll-error">{error}</p>}

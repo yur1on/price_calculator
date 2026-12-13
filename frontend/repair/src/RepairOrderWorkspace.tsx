@@ -1,3 +1,5 @@
+import OrderEditActions from './OrderEditActions'
+import QuickRepairCard from './QuickRepairCard'
 import {useEffect, useRef, useState} from 'react'
 import {ArrowLeft, ArrowRight, ClipboardList, FileText, ShieldCheck, Smartphone, Tablet, Laptop, Monitor, Clock3, ContactRound} from 'lucide-react'
 import {loadOrderDetail, postOrderAction, type RepairOrderDetail} from './api'
@@ -152,8 +154,10 @@ export default function RepairOrderWorkspace({apiUrl, reactOrdersUrl, csrfToken}
   const statusChoices = cancelChoice ? [...normalChoices, cancelChoice] : normalChoices
   const readyChoice = normalChoices.find(option => option.value === 'ready')
 
+  if(order?.is_quick) return <QuickRepairCard order={order} csrfToken={csrfToken} listUrl={backToList(reactOrdersUrl)} onChanged={()=>setRetry(value=>value+1)}/>
   return <>
-    <div className="repair-detail-actions"><a className="repair-action" href={backToList(reactOrdersUrl)}><ArrowLeft size={15}/> Назад к заказам</a>{order?.django_url && <a className="repair-action" href={order.django_url}>Редактировать ремонт <ArrowRight size={15}/></a>}</div>
+    <div className="repair-detail-actions"><a className="repair-action" href={backToList(reactOrdersUrl)}><ArrowLeft size={15}/> Назад к заказам</a>{order && <OrderEditActions order={order} csrfToken={csrfToken} listUrl={reactOrdersUrl} onChanged={() => {setRetry(value => value + 1)}}/>}</div>
+    {order?.annulled && <p role="status">Заказ аннулирован. История и платежи сохранены.</p>}
     {!order && !error && <section className="repair-panel" role="status"><p>Загружаем карточку заказа…</p></section>}
     {error && <section className="repair-panel repair-error" role="alert"><h2>Не удалось открыть заказ</h2><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></section>}
     {order && <>

@@ -2,6 +2,7 @@
 
 from django.urls import path
 from tenancy import attachment_views
+from tenancy.annulment_views import annul
 
 from tenancy import (
     experimental_repair_api,
@@ -18,6 +19,7 @@ from tenancy import (
 
 
 urlpatterns = [
+    path("orders/<int:pk>/annul/", annul, name="order_annul"),
     path("repair/api/orders/<int:pk>/attachments/", attachment_views.attachments, name="attachments"),
     path("repair/api/orders/<int:pk>/attachments/<int:attachment_pk>/", attachment_views.download, name="attachment_download"),
     path("repair/react/experimental/new/", experimental_repair_api.new_screen, name="experimental_repair_new"),

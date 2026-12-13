@@ -744,6 +744,19 @@ class PayrollPeriod(models.Model):
         return f"{self.start_date:%d.%m.%Y} — {self.end_date:%d.%m.%Y}"
 
 
+class PayrollPeriodChange(models.Model):
+    details = models.JSONField(default=dict)
+    period = models.ForeignKey(PayrollPeriod, on_delete=models.PROTECT, related_name="change_history")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_key = models.UUIDField(unique=True)
+    action = models.CharField(max_length=12)
+    old_start = models.DateField()
+    old_end = models.DateField()
+    new_start = models.DateField()
+    new_end = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class PayrollCalculation(models.Model):
     period = models.ForeignKey(PayrollPeriod, verbose_name="Период", on_delete=models.PROTECT, related_name="calculations")
     employee = models.ForeignKey(Employee, verbose_name="Мастер", on_delete=models.PROTECT, related_name="payroll_calculations")
@@ -766,6 +779,32 @@ class PayrollCalculation(models.Model):
         if self.pk:
             raise ValidationError("Закрытый snapshot расчёта нельзя изменять.")
         super().save(*args, **kwargs)
+
+
+class IssuedPriceCorrection(models.Model):
+    margin_delta = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    order = models.ForeignKey("crm.CRMOrder", on_delete=models.PROTECT, related_name="price_corrections")
+    source_calculation = models.ForeignKey(PayrollCalculation, null=True, blank=True, on_delete=models.PROTECT)
+    target_period = models.ForeignKey(PayrollPeriod, null=True, blank=True, on_delete=models.PROTECT)
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_key = models.UUIDField(unique=True)
+    old_price = models.DecimalField(max_digits=12, decimal_places=2)
+    new_price = models.DecimalField(max_digits=12, decimal_places=2)
+    salary_delta = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+    reason = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class OrderAnnulment(models.Model):
+    order = models.OneToOneField("crm.CRMOrder", on_delete=models.PROTECT, related_name="annulment")
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    operation_key = models.UUIDField(unique=True)
+    reason = models.TextField()
+    return_parts = models.BooleanField()
+    original_price = models.DecimalField(max_digits=12, decimal_places=2, null=True)
+    original_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 class DistributedExpenseAllocation(models.Model):

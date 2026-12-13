@@ -113,7 +113,8 @@ class ReactRepairOrderTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.diagnostic_result, "Повреждён разъём")
         self.assertTrue(order.events.filter(event_type=CRMEvent.Type.WARRANTY, new_value="30").exists())
-        self.assertEqual(self.client.get(self.route("receipt", pk=order.pk)).status_code, 403)
+        # Printing is operational; missing workshop document settings still block it.
+        self.assertEqual(self.client.get(self.route("receipt", pk=order.pk)).status_code, 409)
 
     def test_catalog_and_custom_status_preserve_validation_and_retries(self):
         self.client.force_login(self.owner)

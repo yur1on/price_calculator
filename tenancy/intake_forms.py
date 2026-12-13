@@ -121,3 +121,10 @@ class TenantOrderEditForm(StyledFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields["estimated_work_minutes_snapshot"].required = True
         self.style_fields()
+
+
+class IssuedOwnerEditForm(TenantOrderEditForm):
+    correction_price = forms.DecimalField(label="Новая стоимость, BYN", min_value=0, max_digits=12, decimal_places=2)
+    correction_reason = forms.CharField(label="Причина изменения стоимости", required=False, max_length=2000)
+    expected_price = forms.DecimalField(widget=forms.HiddenInput, max_digits=12, decimal_places=2)
+    operation_key = forms.UUIDField(widget=forms.HiddenInput)

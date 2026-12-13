@@ -25,6 +25,8 @@ def bookmark(request, slug, screen=None, kind=None, **params):
 
 
 screens = [
+    path("repair/react/appointments/", views.shell, name="repair_react_appointments"),
+    path("repair/react/capacity/", views.shell, name="repair_react_capacity"),
     path("", views.shell, name="repair_react_shell"),
     path("repair/react/", views.shell, name="repair_react_entry"),
     path("repair/react/orders/", views.shell, name="repair_react_orders"),

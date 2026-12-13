@@ -2,6 +2,8 @@ from django.urls import path
 
 from tenancy import (
     repair_stock_api,
+    quick_repair_api,
+    repair_planning_api,
     repair_receipt_api,
     repair_supplier_api,
     repair_supplier_write_api,
@@ -19,6 +21,13 @@ from tenancy import (
 
 
 urlpatterns = [
+    path("repair/api/quick-repairs/options/", quick_repair_api.options, name="repair_react_quick_options"),
+    path("repair/api/quick-repairs/", quick_repair_api.create, name="repair_react_quick_create"),
+    path("repair/api/planning/badges/", repair_planning_api.badges, name="repair_react_planning_badges"),
+    path("repair/api/planning/appointments/", repair_planning_api.appointments, name="repair_react_appointments_api"),
+    path("repair/api/planning/appointments/<int:pk>/no-show/", repair_planning_api.no_show, name="repair_react_appointment_no_show"),
+    path("repair/api/planning/appointments/<int:pk>/intake/", repair_planning_api.intake, name="repair_react_appointment_intake"),
+    path("repair/api/planning/capacity/", repair_planning_api.capacity, name="repair_react_capacity_api"),
     path("repair/api/stock/", repair_stock_api.stock, name="repair_react_stock_api"),
     path("repair/api/analytics/", repair_analytics_api.repair_analytics_api, name="repair_react_analytics_api"),
     path("repair/api/finance/", repair_finance_api.overview, name="repair_react_finance_api"),
@@ -34,6 +43,7 @@ urlpatterns = [
     path("repair/api/payroll/periods/options/", repair_payroll_api.creation_options, name="repair_react_payroll_period_options_api"),
     path("repair/api/payroll/periods/create/", repair_payroll_api.create_period, name="repair_react_payroll_period_create_api"),
     path("repair/api/payroll/periods/<int:period_pk>/close/", repair_payroll_api.close_period, name="repair_react_payroll_period_close_api"),
+    path("repair/api/payroll/periods/<int:period_pk>/edit/", repair_payroll_api.period_change, name="repair_react_payroll_period_edit_api"),
     path("repair/api/payroll/periods/<int:period_pk>/", repair_payroll_api.period_detail, name="repair_react_payroll_period_api"),
     path("repair/api/payroll/periods/<int:period_pk>/employees/<int:employee_pk>/", repair_payroll_api.employee_detail, name="repair_react_payroll_employee_api"),
     path("repair/api/finance/entries/", repair_finance_write_api.entries, name="repair_react_finance_entries"),

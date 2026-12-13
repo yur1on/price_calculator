@@ -1,9 +1,10 @@
 import {useEffect, useState, type MouseEvent} from 'react'
 import {
-  ArrowLeft, ArrowRight, CircleCheck, ClipboardList, Inbox, PackageCheck, Plus, Search, Wrench,
+  Archive, ArrowLeft, ArrowRight, CircleCheck, ClipboardList, Inbox, PackageCheck, Plus, Search, Wrench, Zap,
 } from 'lucide-react'
 import {loadDashboard, loadOrders, type RepairDashboard, type RepairOrders} from './api'
 import RepairOrderTable from './RepairOrderTable'
+import QuickRepairModal from './QuickRepairModal'
 
 type Props = {
   apiUrl: string
@@ -34,6 +35,8 @@ function orderCountLabel(count: number) {
 }
 
 export default function OrdersPage({apiUrl, dashboardUrl, reactOrdersUrl, orderCreateUrl, legacyUrl, csrfToken, searchOverride, onCreate}: Props) {
+  const [showQuick,setShowQuick]=useState(false)
+  const [quickNotice,setQuickNotice]=useState('')
   const [data, setData] = useState<RepairOrders | null>(null)
   const [dashboard, setDashboard] = useState<RepairDashboard | null>(null)
   const [dashboardError, setDashboardError] = useState('')
@@ -42,10 +45,11 @@ export default function OrdersPage({apiUrl, dashboardUrl, reactOrdersUrl, orderC
   const [search, setSearch] = useState(searchOverride ?? window.location.search)
   const [moreFiltersOpen, setMoreFiltersOpen] = useState(() => {
     const initial = new URLSearchParams(searchOverride ?? window.location.search)
-    return Boolean(initial.get('status') || initial.get('assignee') || initial.get('sort') === 'oldest')
+    return Boolean(initial.get('kind') || initial.get('status') || initial.get('assignee') || initial.get('sort') === 'oldest')
   })
   const params = new URLSearchParams(search)
   const summaryParams = new URLSearchParams()
+  if (params.get('kind')) summaryParams.set('kind', params.get('kind') || '')
   if (params.get('q')) summaryParams.set('q', params.get('q') || '')
   if (params.get('assignee')) summaryParams.set('assignee', params.get('assignee') || '')
   const summarySearch = summaryParams.toString()
@@ -117,20 +121,22 @@ export default function OrdersPage({apiUrl, dashboardUrl, reactOrdersUrl, orderC
   }
 
   return <>
+    {quickNotice && <p className="planning-notice" role="status">{quickNotice}</p>}
+    {showQuick && <QuickRepairModal url={apiUrl.replace(/orders\/$/, 'quick-repairs/')} csrfToken={csrfToken} onClose={()=>setShowQuick(false)} onSaved={number=>{setShowQuick(false);setQuickNotice(`Быстрый ремонт №${number} сохранён.`);setRetry(value=>value+1)}}/>}
     <header className="repair-orders-head">
       <div className="repair-orders-intro">
         <span className="repair-orders-title-icon"><ClipboardList size={23} aria-hidden="true"/></span>
         <div className="repair-heading">
-          <h1>Ремонты</h1>
+          <h1>Ремонты</h1>{new URLSearchParams(window.location.search).get("notice") === "annulled" && <p role="status">Заказ аннулирован.</p>}
           <p>Заказы вашей мастерской <span aria-hidden="true">·</span> <a className="repair-orders-legacy-link" href={legacyUrl}>Личный кабинет</a></p>
         </div>
       </div>
-      {data?.can_create && <a className="repair-create-action" href={orderCreateUrl} onClick={onCreate}><Plus size={17} aria-hidden="true"/> Новый ремонт</a>}
+      {data?.can_create && <div className="quick-repair-create-actions"><>{data.can_quick_create && <button className="repair-create-action" onClick={()=>setShowQuick(true)}><Zap size={17}/> Быстрый ремонт</button>}</><a className="repair-create-action" href={orderCreateUrl} onClick={onCreate}><Plus size={17} aria-hidden="true"/> Новый ремонт</a></div>}
     </header>
     <section className="repair-orders-status-panel" aria-label="Состояние заказов">
       <div className="repair-orders-status-meta">
         <span>За всё время · с учётом поиска и исполнителя</span>
-        <span className="repair-orders-issued-today"><CircleCheck size={14} aria-hidden="true"/> Сегодня выдано <strong>{dashboard?.counts.issued_today ?? '—'}</strong></span>
+        <div className="repair-orders-meta-actions"><button type="button" className="repair-orders-annulled-filter" aria-pressed={activeView === 'annulled'} onClick={() => selectView(activeView === 'annulled' ? 'all' : 'annulled')}><Archive size={14} aria-hidden="true"/> Аннулированные</button><span className="repair-orders-issued-today"><CircleCheck size={14} aria-hidden="true"/> Сегодня выдано <strong>{dashboard?.counts.issued_today ?? '—'}</strong></span></div>
       </div>
       {dashboardError && <p className="repair-orders-summary-error" role="alert">{dashboardError} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>}
       {!dashboard && !dashboardError && <span className="repair-visually-hidden" role="status">Загружаем показатели…</span>}
@@ -152,7 +158,7 @@ export default function OrdersPage({apiUrl, dashboardUrl, reactOrdersUrl, orderC
         <form key={search} className={`repair-order-filters${moreFiltersOpen ? ' is-expanded' : ''}`} action={reactOrdersUrl} method="get">
           {data.filters.view !== 'all' && <input type="hidden" name="view" value={data.filters.view}/>}
           <label className="repair-search-label"><span className="repair-visually-hidden">Поиск заказа, клиента или устройства</span><span className="repair-search-control"><Search size={16}/><input name="q" type="search" maxLength={160} defaultValue={data.filters.q} placeholder="Номер, клиент или устройство"/></span></label>
-          <div className="repair-order-extra-filters">
+          <div className="repair-order-extra-filters"><label><span className="repair-visually-hidden">Тип ремонта</span><select name="kind" aria-label="Тип ремонта" defaultValue={params.get('kind') || 'all'} onChange={event=>event.currentTarget.form?.requestSubmit()}><option value="all">Все ремонты</option><option value="normal">Обычные</option><option value="quick">Быстрые</option></select></label>
             <label><span className="repair-visually-hidden">Статус</span><select name="status" aria-label="Статус" defaultValue={data.filters.status} onChange={event => event.currentTarget.form?.requestSubmit()}><option value="">Все статусы</option>{data.statuses.map(item => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
             <label><span className="repair-visually-hidden">Исполнитель</span><select name="assignee" aria-label="Исполнитель" defaultValue={data.filters.assignee} onChange={event => event.currentTarget.form?.requestSubmit()}><option value="">Все исполнители</option>{data.assignees.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
             <label><span className="repair-visually-hidden">Порядок</span><select name="sort" aria-label="Порядок" defaultValue={data.filters.sort} onChange={event => event.currentTarget.form?.requestSubmit()}><option value="newest">Сначала новые</option><option value="oldest">Сначала старые</option></select></label>

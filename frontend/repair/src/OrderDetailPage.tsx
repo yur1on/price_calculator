@@ -244,6 +244,8 @@ export default function OrderDetailPage({apiUrl, reactOrdersUrl, csrfToken}: Pro
 
   return <>
     <div className="repair-detail-actions"><a className="repair-action" href={backToList(reactOrdersUrl)}><ArrowLeft size={15}/> Назад к заказам</a>{order?.django_url && <a className="repair-action" href={order.django_url}>Редактировать ремонт <ArrowRight size={15}/></a>}</div>
+    {order?.annulled && <p role="status">Заказ аннулирован. История и платежи сохранены; возврат денег оформляется отдельно.</p>}
+    {order?.annul_url && <a className="repair-action" href={order.annul_url}>Удалить заказ</a>}
     {!order && !error && <section className="repair-panel" role="status"><p>Загружаем карточку заказа…</p></section>}
     {error && <section className="repair-panel repair-error" role="alert"><h2>Не удалось открыть заказ</h2><p>{error}</p><button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></section>}
     {order && <>

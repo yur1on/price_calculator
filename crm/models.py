@@ -104,9 +104,13 @@ class CRMOrder(models.Model):
     }
 
     number = models.CharField("Номер заказа", max_length=9, editable=False)
-    client = models.ForeignKey(CRMClient, verbose_name="Клиент", on_delete=models.PROTECT, related_name="orders")
-    device = models.ForeignKey(CRMDevice, verbose_name="Устройство", on_delete=models.PROTECT, related_name="orders")
+    client = models.ForeignKey(CRMClient, verbose_name="Клиент", on_delete=models.PROTECT, related_name="orders", null=True, blank=True)
+    device = models.ForeignKey(CRMDevice, verbose_name="Устройство", on_delete=models.PROTECT, related_name="orders", null=True, blank=True)
     employee = models.ForeignKey("finance.Employee", verbose_name="Мастер", on_delete=models.PROTECT, related_name="crm_orders", null=True, blank=True)
+    is_quick = models.BooleanField("Быстрый ремонт", default=False, db_index=True)
+    quick_service_name = models.CharField("Сервис или мастерская", max_length=180, blank=True)
+    quick_operation_key = models.UUIDField(null=True, blank=True, unique=True, editable=False)
+    quick_payload_hash = models.CharField(max_length=64, blank=True, editable=False)
     source_appointment = models.OneToOneField("repairs.Appointment", verbose_name="Онлайн-запись", on_delete=models.SET_NULL, related_name="crm_order", null=True, blank=True)
     order_type = models.CharField("Тип заказа", max_length=20, choices=Type.choices, default=Type.PAID)
     warranty_source_order = models.ForeignKey("self", verbose_name="Исходный гарантийный ремонт", on_delete=models.PROTECT, related_name="warranty_orders", null=True, blank=True)
@@ -163,6 +167,9 @@ class CRMOrder(models.Model):
             models.Index(fields=["order_type", "accepted_at"]),
         ]
         constraints = [
+            models.CheckConstraint(condition=(models.Q(is_quick=False, client__isnull=False, device__isnull=False)
+                | models.Q(is_quick=True, client__isnull=True, device__isnull=True, employee__isnull=False)),
+                name="crm_order_quick_relations_valid"),
             models.CheckConstraint(condition=models.Q(agreed_price__gte=0), name="crm_order_price_nonnegative"),
             models.CheckConstraint(condition=models.Q(initial_price__isnull=True) | models.Q(initial_price__gte=0),
                                    name="crm_order_initial_price_nonnegative"),

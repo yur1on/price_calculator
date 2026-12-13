@@ -10,7 +10,7 @@ from .models import OrganizationMember
 
 
 SAFE_FIELDS = (
-    "id", "number", "status", "workflow_status_id", "workflow_revision", "workflow_status__name", "workflow_status__color", "order_type", "accepted_at", "client_id",
+    "id", "number", "is_quick", "quick_service_name", "status", "workflow_status_id", "workflow_revision", "workflow_status__name", "workflow_status__color", "order_type", "accepted_at", "client_id",
     "issued_at", "ready_at", "warranty_days", "warranty_started_at",
     "estimated_work_minutes_snapshot", "internal_note",
     "issue_description", "diagnostic_result", "condition_on_intake",
@@ -20,14 +20,14 @@ SAFE_FIELDS = (
 )
 
 
-def orders_for_organization(organization, query=""):
+def orders_for_organization(organization, query="", include_annulled=False):
     """Quarantine inconsistent historical links and never select money columns."""
     rows = CRMOrder.objects.filter(
         organization=organization,
-        client__organization=organization,
-        device__client__organization=organization,
-        device__client_id=F("client_id"),
     ).filter(
+        Q(is_quick=False, client__organization=organization, device__client__organization=organization,
+          device__client_id=F("client_id")) | Q(is_quick=True, client__isnull=True, device__isnull=True),
+
         Q(workflow_status__isnull=True) | Q(workflow_status__organization=organization, workflow_status__system_state=F("status")),
         Q(employee__isnull=True) | Q(employee__organization=organization),
         Q(source_appointment__isnull=True) | Q(source_appointment__organization=organization),
@@ -35,9 +35,12 @@ def orders_for_organization(organization, query=""):
         Q(finance_repair__isnull=True) | Q(finance_repair__organization=organization),
     )
     query = query.strip()
+    if not include_annulled:
+        rows = rows.filter(annulment__isnull=True)
     if query:
         rows = rows.filter(
             Q(number__icontains=query) | Q(client__name__icontains=query)
+            | Q(is_quick=True, issue_description__icontains=query) | Q(quick_service_name__icontains=query)
             | Q(device__brand__icontains=query) | Q(device__model__icontains=query)
             | Q(device__serial_number__icontains=query)
         )
@@ -48,7 +51,7 @@ def decorate_order(row):
     row["status_label"] = row["workflow_status__name"] or dict(CRMOrder.Status.choices).get(row["status"], row["status"])
     row["status_color"] = row["workflow_status__color"] if row["workflow_status_id"] else None
     row["type_label"] = dict(CRMOrder.Type.choices).get(row["order_type"], row["order_type"])
-    row["device_name"] = " ".join(filter(None, (row["device__brand"], row["device__model"]))) or row["device__device_type"]
+    row["device_name"] = " ".join(filter(None, (row["device__brand"], row["device__model"]))) or row["device__device_type"] or ("Быстрый ремонт" if row["is_quick"] else "")
     row["warranty_until"] = (
         row["warranty_started_at"] + timedelta(days=row["warranty_days"])
         if row["warranty_started_at"] and row["warranty_days"] else None
@@ -62,7 +65,7 @@ def decorate_order(row):
 
 
 def order_for_organization(organization, pk):
-    row = orders_for_organization(organization).filter(pk=pk).first()
+    row = orders_for_organization(organization, include_annulled=True).filter(pk=pk).first()
     if row is None:
         raise Http404
     row = decorate_order(row)
@@ -72,8 +75,8 @@ def order_for_organization(organization, pk):
     return row
 
 
-def orders_visible_to_member(organization, user, member, query=""):
-    rows = orders_for_organization(organization, query)
+def orders_visible_to_member(organization, user, member, query="", include_annulled=False):
+    rows = orders_for_organization(organization, query, include_annulled=include_annulled)
     if member.role == OrganizationMember.Role.MASTER:
         from .staff_services import approved_master
         approved_master(organization, user, member)
@@ -90,14 +93,14 @@ def orders_visible_to_member(organization, user, member, query=""):
 
 
 def order_visible_to_member(organization, user, member, pk):
-    if not orders_visible_to_member(organization, user, member).filter(pk=pk).exists():
+    if not orders_visible_to_member(organization, user, member, include_annulled=True).filter(pk=pk).exists():
         raise Http404
     return order_for_organization(organization, pk)
 
 
 def order_writable_by_member(organization, user, member, pk):
-    """Preserve MASTER's assigned-order write boundary when read scope expands."""
+    """Approved workshop operators may work on any order in their organization."""
     order = order_visible_to_member(organization, user, member, pk)
-    if member.role == OrganizationMember.Role.MASTER and order["employee_id"] != member.employee_id:
+    if CRMOrder.objects.filter(pk=pk, annulment__isnull=False).exists():
         raise Http404
     return order

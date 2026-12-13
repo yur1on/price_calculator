@@ -15,6 +15,11 @@ from .document_services import document_for_organization, effective_document_con
 from .intake_forms import TenantOrderEditForm
 from .lifecycle_services import _locked_order, require_lifecycle_writer
 from .order_services import order_writable_by_member
+from .intake_forms import IssuedOwnerEditForm
+from .models import OrganizationMember
+from uuid import uuid4
+from django.http import JsonResponse
+from .order_form_json import wants_json, form_json
 
 
 ORDER_EDIT_EVENTS = {
@@ -24,11 +29,14 @@ ORDER_EDIT_EVENTS = {
     "warranty_days": (CRMEvent.Type.WARRANTY, "Гарантия изменена."),
     "estimated_work_minutes_snapshot": (CRMEvent.Type.DIAGNOSTIC, "Плановое время изменено."),
 }
-ORDER_EDIT_CLOSED = {CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED}
+ORDER_EDIT_CLOSED = {CRMOrder.Status.CANCELED}
 
 
 @transaction.atomic
 def _save_order_edit(organization, user, member, pk, cleaned_data):
+    # Never accept financial/assignment fields through this operational endpoint.
+    if set(cleaned_data) - set(ORDER_EDIT_EVENTS):
+        raise PermissionDenied
     writer = require_lifecycle_writer(organization=organization, user=user, member=member, lock=True)
     order = _locked_order(organization, pk, writer)
     if order.status in ORDER_EDIT_CLOSED:
@@ -57,15 +65,42 @@ def order_edit(request, slug, pk):
     if current["status"] in ORDER_EDIT_CLOSED:
         raise PermissionDenied
     order = get_object_or_404(CRMOrder, pk=pk, organization=organization)
-    form = TenantOrderEditForm(request.POST if request.method == "POST" else None, instance=order)
+    if request.method == "POST" and any(field in request.POST for field in (
+        "final_price", "agreed_price", "paid_amount", "employee", "employee_id",
+        "master_percent", "finance_repair", "finance_repair_id", "issued_at", "status",
+    )):
+        raise PermissionDenied
+    owner_issued = order.status == CRMOrder.Status.ISSUED and member.role == OrganizationMember.Role.OWNER
+    if not owner_issued and any(key in request.POST for key in ("correction_price", "expected_price", "correction_reason")):
+        raise PermissionDenied
+    form_class = IssuedOwnerEditForm if owner_issued else TenantOrderEditForm
+    form = form_class(request.POST if request.method == "POST" else None, instance=order,
+        initial={"correction_price": order.final_price, "expected_price": order.final_price, "operation_key": uuid4()})
+    if order.is_quick:
+        for field in ("warranty_days", "estimated_work_minutes_snapshot", "diagnostic_result"):
+            form.fields.pop(field, None)
+        form.fields["issue_description"].label = "Выполненная работа"
     if request.method == "POST" and form.is_valid():
         try:
-            _save_order_edit(organization, user, member, pk, form.cleaned_data)
+            with transaction.atomic():
+                if owner_issued:
+                    from .issued_price_services import correct_issued_price
+                    data = form.cleaned_data
+                    if data["correction_price"] != data["expected_price"]:
+                        correct_issued_price(organization=organization, user=user, member=member, pk=pk,
+                            new_price=data["correction_price"], expected_price=data["expected_price"],
+                            reason=data["correction_reason"], operation_key=data["operation_key"])
+                _save_order_edit(organization, user, member, pk,
+                    {key: value for key, value in form.cleaned_data.items() if key in ORDER_EDIT_EVENTS})
         except ValidationError as error:
             form.add_error(None, ValidationError(error.messages))
         else:
+            if wants_json(request):
+                return JsonResponse({"ok": True, "message": "Заказ обновлён."})
             messages.success(request, "Ремонт обновлён.")
             return redirect("tenant_crm:repair_react_order_detail", slug=slug, pk=pk)
+    if wants_json(request):
+        return form_json(form, number=order.number, status=order.get_status_display())
     return render(request, "crm/tenant_order_edit.html", {
         "form": form, "order": order,
         "organization_logo_url": workshop_logo_url(organization),

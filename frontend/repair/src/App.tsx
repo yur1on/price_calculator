@@ -1,11 +1,12 @@
 import {useEffect, useRef, useState, type MouseEvent} from 'react'
 import {
-  Boxes, BriefcaseBusiness,
+  Boxes, BriefcaseBusiness, CalendarDays, Gauge,
   ChartNoAxesCombined, ClipboardList, CreditCard, House, Menu, Settings,
   Truck, Users, Wallet, Wrench, X,
 } from 'lucide-react'
 import {loadContext, type RepairContext, type Section} from './api'
 import OrdersPage from './OrdersPage'
+import PlanningPage from './PlanningPage'
 import RepairOrderWorkspace from './RepairOrderWorkspace'
 import ExperimentalRepairWorkspace from './ExperimentalRepairWorkspace'
 import OrderNewPage from './OrderNewPage'
@@ -25,7 +26,7 @@ import DistributedExpensePage from './DistributedExpensePage'
 
 type Props = {
   newRepair: boolean; newWorksUrl: string; newAvailableUrl: string; newFinishUrl: string; newAdvanceUrl: string
-  page: 'orders' | 'order_detail' | 'order_new' | 'clients' | 'client_detail' | 'services' | 'stock' | 'suppliers' | 'supplier_detail' | 'analytics' | 'finance' | 'payroll' | 'distributed' | 'my_salary' | 'employees' | 'settings'; apiUrl: string; dashboardUrl: string; ordersApiUrl: string; orderDetailApiUrl: string; clientsApiUrl: string; clientDetailApiUrl: string; clientCreateTokenUrl: string; servicesApiUrl: string; serviceCreateTokenUrl: string; stockApiUrl: string; stockSuppliersApiUrl: string; stockHistoryApiUrl: string; stockReturnAvailableUrl: string; stockReturnEnabled: boolean; supplierDetailApiUrl: string; supplierHistoryApiUrl: string; supplierPaymentOptionsUrl: string; supplierPaymentCreateUrl: string; supplierPaymentEnabled: boolean; supplierCreateTokenUrl: string; supplierCreateApiUrl: string; supplierUpdateApiUrl: string; supplierCreationEnabled: boolean; stockReceiptOptionsUrl: string; stockReceiptCreateUrl: string; stockReceiptEnabled: boolean; financeApiUrl: string; payrollApiUrl: string; mySalaryApiUrl: string; employeesApiUrl: string; settingsApiUrl: string; csrfToken: string
+  page: 'appointments' | 'capacity' | 'orders' | 'order_detail' | 'order_new' | 'clients' | 'client_detail' | 'services' | 'stock' | 'suppliers' | 'supplier_detail' | 'analytics' | 'finance' | 'payroll' | 'distributed' | 'my_salary' | 'employees' | 'settings'; apiUrl: string; dashboardUrl: string; ordersApiUrl: string; orderDetailApiUrl: string; clientsApiUrl: string; clientDetailApiUrl: string; clientCreateTokenUrl: string; servicesApiUrl: string; serviceCreateTokenUrl: string; stockApiUrl: string; stockSuppliersApiUrl: string; stockHistoryApiUrl: string; stockReturnAvailableUrl: string; stockReturnEnabled: boolean; supplierDetailApiUrl: string; supplierHistoryApiUrl: string; supplierPaymentOptionsUrl: string; supplierPaymentCreateUrl: string; supplierPaymentEnabled: boolean; supplierCreateTokenUrl: string; supplierCreateApiUrl: string; supplierUpdateApiUrl: string; supplierCreationEnabled: boolean; stockReceiptOptionsUrl: string; stockReceiptCreateUrl: string; stockReceiptEnabled: boolean; financeApiUrl: string; payrollApiUrl: string; mySalaryApiUrl: string; employeesApiUrl: string; settingsApiUrl: string; csrfToken: string
   reactOverviewUrl: string; reactOrdersUrl: string; reactClientsUrl: string; reactServicesUrl: string; reactStockUrl: string; reactSuppliersUrl: string; reactFinanceUrl: string; reactPayrollUrl: string; reactDistributionsUrl: string; mySalaryUrl: string; reactEmployeesUrl: string; reactSettingsUrl: string; orderCreateUrl: string; reactOrderCreateUrl: string; intakeApiUrl: string
   analyticsApiUrl: string; reactAnalyticsUrl: string
   organizationsUrl: string; legacyUrl: string; siteUrl: string
@@ -54,6 +55,24 @@ export default function App({newRepair, newWorksUrl, newAvailableUrl, newFinishU
   const [retry, setRetry] = useState(0)
   const [open, setOpen] = useState(false)
   const [logoFailed, setLogoFailed] = useState(false)
+  const [planningBadges, setPlanningBadges] = useState<{appointments:number;capacity_percent:number}|null>(null)
+  const hasPlanning = Boolean(context?.planning_links?.length)
+  useEffect(() => {
+    if (!hasPlanning) {setPlanningBadges(null);return}
+    const controller = new AbortController();let pending=false
+    const refresh = async () => {
+      if (document.hidden || pending) return
+      pending=true
+      try {
+        const response=await fetch(apiUrl.replace(/context\/$/, 'planning/badges/'), {credentials:'same-origin',signal:controller.signal})
+        if(response.ok){const data=await response.json();if(!controller.signal.aborted)setPlanningBadges(data)}
+        else if(!controller.signal.aborted)setPlanningBadges(null)
+      } catch { /* Navigation indicators never block the CRM. */ } finally {pending=false}
+    }
+    void refresh();const timer=window.setInterval(refresh,30000)
+    window.addEventListener('focus',refresh);document.addEventListener('visibilitychange',refresh);window.addEventListener('planning-updated',refresh)
+    return () => {controller.abort();clearInterval(timer);window.removeEventListener('focus',refresh);document.removeEventListener('visibilitychange',refresh);window.removeEventListener('planning-updated',refresh)}
+  },[apiUrl,hasPlanning])
 
   function updateLogo(url: string | null) {
     setContext(current => current && {...current, organization: {...current.organization, logo_url: url}})
@@ -148,6 +167,7 @@ export default function App({newRepair, newWorksUrl, newAvailableUrl, newFinishU
               : entry.key === 'settings'
                 ? <a className={`repair-nav-item${page === 'settings' ? ' is-active' : ''}`} href={reactSettingsUrl} aria-current={page === 'settings' ? 'page' : undefined}><entry.Icon size={17}/><span>{entry.title}</span></a>
               : <span className="repair-nav-item is-unavailable" aria-disabled="true"><entry.Icon size={17}/><span>{entry.title}</span><small>Скоро</small></span>}
+            {entry.key === 'orders' && context.planning_links?.map(link => <a key={link.kind} className={`repair-nav-item${page === link.kind ? ' is-active' : ''}`} href={link.url}>{link.kind === 'appointments' ? <CalendarDays size={17}/> : <Gauge size={17}/>}<span>{link.title}</span>{planningBadges && <span className={`repair-nav-indicator${link.kind === 'capacity' && planningBadges.capacity_percent > 100 ? ' is-overloaded' : ''}`} title={link.kind === 'appointments' ? 'Ожидающие записи на сегодня и будущие дни' : 'Загрузка мастерской на сегодня'} aria-label={link.kind === 'appointments' ? `Ожидающих записей: ${planningBadges.appointments}` : `Загрузка на сегодня: ${planningBadges.capacity_percent}%`}>{link.kind === 'appointments' ? planningBadges.appointments : `${planningBadges.capacity_percent}%`}</span>}</a>)}
           </div>
         })}
       </nav>
@@ -156,7 +176,7 @@ export default function App({newRepair, newWorksUrl, newAvailableUrl, newFinishU
     <div className="repair-stage">
       <header className="repair-topbar">
         <button className="repair-menu-button" type="button" aria-label="Открыть меню" aria-controls="repair-navigation" aria-expanded={open} onClick={() => setOpen(true)}><Menu size={21}/></button>
-        <div className="repair-top-title"><strong>{page === 'orders' || page === 'order_detail' || page === 'order_new' ? 'Ремонты' : page === 'clients' || page === 'client_detail' ? 'Клиенты' : page === 'services' ? 'Услуги' : page === 'stock' ? 'Склад' : page === 'suppliers' || page === 'supplier_detail' ? 'Поставщики' : page === 'analytics' ? 'Аналитика' : page === 'finance' ? 'Финансы' : page === 'payroll' ? 'Зарплаты' : page === 'my_salary' ? 'Моя зарплата' : page === 'employees' ? 'Сотрудники' : page === 'settings' ? 'Настройки' : page === 'distributed' ? 'Распределяемые расходы' : 'Ремонты'}</strong><span>Рабочее пространство</span></div>
+        <div className="repair-top-title"><strong>{page === 'orders' || page === 'order_detail' || page === 'order_new' ? 'Ремонты' : page === 'appointments' ? 'Записи на ремонт' : page === 'capacity' ? 'Загрузка мастерской' : page === 'clients' || page === 'client_detail' ? 'Клиенты' : page === 'services' ? 'Услуги' : page === 'stock' ? 'Склад' : page === 'suppliers' || page === 'supplier_detail' ? 'Поставщики' : page === 'analytics' ? 'Аналитика' : page === 'finance' ? 'Финансы' : page === 'payroll' ? 'Зарплаты' : page === 'my_salary' ? 'Моя зарплата' : page === 'employees' ? 'Сотрудники' : page === 'settings' ? 'Настройки' : page === 'distributed' ? 'Распределяемые расходы' : 'Ремонты'}</strong><span>Рабочее пространство</span></div>
         <div className="repair-top-actions">
           <span className="repair-top-org">{context?.organization.name || 'Ремонт техники'}</span>
           <span className="repair-role">{context?.role.label || '—'}</span>
@@ -164,9 +184,10 @@ export default function App({newRepair, newWorksUrl, newAvailableUrl, newFinishU
 
         </div>
       </header>
-      <main className="repair-content">
+      <main className={`repair-content${page === 'orders' || page === 'order_new' || page === 'appointments' || page === 'capacity' ? ' repair-content--orders' : ''}`}>
         {!context && !error && <section className="repair-panel" role="status"><p>Подключаем мастерскую…</p></section>}
         {error && <section className="repair-panel repair-error" role="alert"><h2>Не удалось открыть CRM</h2><p>{error}</p><button type="button" onClick={() => {setError(''); setRetry(value => value + 1)}}>Повторить</button></section>}
+        {context && (page === 'appointments' || page === 'capacity') && <PlanningPage mode={page} baseUrl={reactOrdersUrl.replace(/orders\/$/, '')} intakeApiUrl={intakeApiUrl} csrfToken={csrfToken} reactOrdersUrl={reactOrdersUrl}/>}
         {context && (page === 'orders' || page === 'order_new') && <OrdersPage apiUrl={ordersApiUrl} dashboardUrl={dashboardUrl} reactOrdersUrl={reactOrdersUrl} orderCreateUrl={reactOrderCreateUrl} legacyUrl={legacyUrl} csrfToken={csrfToken} searchOverride={ordersSearch} onCreate={openIntake}/>}
         {context && page === 'clients' && <ClientsPage apiUrl={clientsApiUrl} reactClientsUrl={reactClientsUrl} tokenUrl={clientCreateTokenUrl} csrfToken={csrfToken} canWrite={context.role.code === 'owner' || context.role.code === 'admin'}/>}
         {context && page === 'client_detail' && <ClientDetailPage apiUrl={clientDetailApiUrl} reactClientsUrl={reactClientsUrl} csrfToken={csrfToken} canWrite={context.role.code === 'owner' || context.role.code === 'admin'}/>}

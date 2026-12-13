@@ -87,7 +87,7 @@ def require_payment_permission(*, organization, user, member, code, lock=False):
 
 def payment_summary(*, organization, user, member, order_id, code):
     require_payment_permission(organization=organization, user=user, member=member, code=code)
-    if not orders_for_organization(organization).filter(pk=order_id).exists():
+    if not orders_for_organization(organization, include_annulled=True).filter(pk=order_id).exists():
         raise Http404
     order = CRMOrder.objects.only("id", "agreed_price", "final_price", "paid_amount").get(
         pk=order_id, organization=organization,
@@ -99,6 +99,7 @@ def payment_summary(*, organization, user, member, order_id, code):
         "due": order.amount_due,
         "paid": order.paid_amount,
         "remaining": order.payment_remaining,
+        "overpayment": max(Decimal("0.00"), order.paid_amount - order.amount_due),
         "reconciled": order.paid_amount == ledger_paid,
         "final_confirmed": order.final_price is not None,
     }
@@ -106,7 +107,7 @@ def payment_summary(*, organization, user, member, order_id, code):
 
 def payment_history(*, organization, user, member, order_id):
     require_payment_permission(organization=organization, user=user, member=member, code=HISTORY_CODE)
-    if not orders_for_organization(organization).filter(pk=order_id).exists():
+    if not orders_for_organization(organization, include_annulled=True).filter(pk=order_id).exists():
         raise Http404
     return CRMCustomerPayment.objects.filter(
         organization=organization, order_id=order_id,
@@ -137,7 +138,7 @@ def accept_customer_payment(*, organization, user, member, order_id, amount, pay
             raise PaymentConflict("Этот запрос уже использован с другими данными. Обновите карточку.")
         return previous, False
 
-    if order.status in (CRMOrder.Status.CANCELED, CRMOrder.Status.ISSUED):
+    if order.status == CRMOrder.Status.CANCELED or (order.status == CRMOrder.Status.ISSUED and not order.is_quick):
         raise ValidationError("Оплата отменённого или выданного ремонта недоступна.")
     from .work_services import is_new_repair_order, require_new_repair_completion
     new_repair = is_new_repair_order(order)

@@ -215,6 +215,11 @@ def payroll_balance(employee, open_period=None, preliminary_amount=None):
         preliminary_amount if preliminary_amount is not None
         else payroll_preview(open_period, employee)["salary_amount"] if open_period else ZERO
     )
+    from .models import IssuedPriceCorrection
+    pending = IssuedPriceCorrection.objects.filter(employee=employee, target_period__isnull=True)
+    if open_period:
+        pending = pending.exclude(created_at__date__range=(open_period.start_date, open_period.end_date))
+    preliminary = money(preliminary + (pending.aggregate(v=Sum("salary_delta"))["v"] or ZERO))
     paid = SalaryPayment.objects.filter(employee=employee).aggregate(v=Coalesce(Sum("amount"), ZERO))["v"]
     cutoff = open_period.start_date if open_period else timezone.localdate() + timedelta(days=1)
     uncovered_repairs = _unaccounted_repairs_before(employee, cutoff)
@@ -347,8 +352,13 @@ def payroll_preview(period, employee):
             "salary_base": repair.repair_margin, "percent": repair.master_percent,
             "salary_amount": repair.master_salary,
         })
+    from .models import IssuedPriceCorrection
+    correction = IssuedPriceCorrection.objects.filter(employee=employee).filter(
+        Q(target_period=period) | Q(target_period__isnull=True, created_at__date__range=(period.start_date, period.end_date))
+    ).aggregate(v=Sum("salary_delta"))["v"] or ZERO
     return {**totals, "repairs": repair_rows, "distributions": distributions, "distributed_costs": distributed,
-            "salary_base": base, "percent": percent, "salary_amount": money(base * percent / Decimal("100"))}
+            "salary_adjustment": money(correction),
+            "salary_base": base, "percent": percent, "salary_amount": money(base * percent / Decimal("100") + correction)}
 
 
 def _proportional_snapshot_amounts(total, rows, weight_key):
@@ -405,8 +415,15 @@ def close_payroll_period(period):
         return list(period.calculations.all())
     if timezone.localdate() < period.end_date:
         raise ValidationError("Расчётный период можно закрыть только после даты его окончания.")
+    from .models import IssuedPriceCorrection
+    IssuedPriceCorrection.objects.filter(target_period__isnull=True,
+        employee__organization_id=period.organization_id,
+        created_at__date__range=(period.start_date, period.end_date)).update(target_period=period)
     calculations = []
-    previews = [(employee, payroll_preview(period, employee)) for employee in Employee.objects.filter(is_active=True, is_owner=False)]
+    employees = Employee.objects.filter(is_active=True, is_owner=False)
+    if period.organization_id:
+        employees = employees.filter(organization_id=period.organization_id)
+    previews = [(employee, payroll_preview(period, employee)) for employee in employees]
     for employee, data in previews:
         calc = PayrollCalculation.objects.create(
             period=period, employee=employee, repairs_count=data["repairs_count"],
@@ -430,7 +447,10 @@ def close_payroll_period(period):
     period.status = PayrollPeriod.Status.CLOSED
     period.calculated_at = timezone.now()
     PayrollPeriod.objects.filter(pk=period.pk).update(status=period.status, calculated_at=period.calculated_at)
-    for expense in DistributedExpense.objects.filter(is_active=True):
+    expenses = DistributedExpense.objects.filter(is_active=True)
+    if period.organization_id:
+        expenses = expenses.filter(organization_id=period.organization_id)
+    for expense in expenses:
         if expense.used_periods >= expense.periods_count or expense.remaining_amount <= 0:
             DistributedExpense.objects.filter(pk=expense.pk).update(is_active=False, finished_at=period.end_date)
     return calculations

@@ -1,11 +1,13 @@
+import {createPortal} from 'react-dom'
+import PayrollPeriodModal from './PayrollPeriodModal'
 import {useEffect, useRef, useState, type FormEvent} from 'react'
-import {CalendarDays, ChevronLeft, ChevronRight, CreditCard, LockKeyhole, Plus, Search} from 'lucide-react'
+import {ChevronLeft, ChevronRight, CreditCard, LockKeyhole, Plus, Search} from 'lucide-react'
 import WorkspaceHeader from './WorkspaceHeader'
 import PageHelp from './PageHelp'
 import SalaryPaymentModal from './SalaryPaymentModal'
 import {
   loadPayrollEmployee, loadPayrollPeriod, loadPayrollPeriods, loadPayrollCreationToken,
-  postPayrollPeriod, postPayrollClose,
+  postPayrollPeriod,
   type PayrollEmployeeDetail, type PayrollPagination, type PayrollPeriodDetail,
   type PayrollPeriodList,
 } from './api'
@@ -25,6 +27,11 @@ function Pages({value, onChange}: {value: PayrollPagination; onChange: (page: nu
 }
 
 export default function PayrollPage({apiUrl, csrfToken, distributionsUrl}: Props) {
+  const [quickView, setQuickView] = useState<'payments' | 'corrections' | null>(null)
+  const [ledgerPage, setLedgerPage] = useState(1)
+  const [showArchive, setShowArchive] = useState(false)
+  const [detailTab, setDetailTab] = useState('summary')
+  const [paymentScope, setPaymentScope] = useState('period')
   const [status, setStatus] = useState<'all' | 'open' | 'closed'>('all')
   const [listPage, setListPage] = useState(1)
   const [list, setList] = useState<PayrollPeriodList | null>(null)
@@ -51,8 +58,8 @@ export default function PayrollPage({apiUrl, csrfToken, distributionsUrl}: Props
   const [comment, setComment] = useState('')
   const [actionError, setActionError] = useState('')
   const [saving, setSaving] = useState(false)
-  const [closing, setClosing] = useState(false)
-  const [confirmClose, setConfirmClose] = useState(false)
+  const [periodModal, setPeriodModal] = useState<'edit' | 'close' | null>(null)
+  const [periodNotice, setPeriodNotice] = useState('')
   const createButton = useRef<HTMLButtonElement>(null)
   const paymentButton = useRef<HTMLButtonElement>(null)
   const paymentOpener = useRef<HTMLButtonElement | null>(null)
@@ -93,13 +100,6 @@ export default function PayrollPage({apiUrl, csrfToken, distributionsUrl}: Props
     } catch (reason) {setActionError(reason instanceof Error ? reason.message : 'Не удалось создать период.')}
     finally {setSaving(false)}
   }
-  async function submitClose() {
-    if (closing || selectedPeriod === null) return
-    setClosing(true); setActionError('')
-    try {await postPayrollClose(`${apiUrl}${selectedPeriod}/close/`, csrfToken); setConfirmClose(false); setRetry(value => value + 1)}
-    catch (reason) {setActionError(reason instanceof Error ? reason.message : 'Не удалось закрыть период.')}
-    finally {setClosing(false)}
-  }
 
   useEffect(() => {
     const controller = new AbortController()
@@ -114,11 +114,11 @@ export default function PayrollPage({apiUrl, csrfToken, distributionsUrl}: Props
     if (selectedPeriod === null) return
     const controller = new AbortController()
     setPeriod(null); setPeriodError('')
-    const params = new URLSearchParams({q: query, page: String(employeePage)})
+    const params = new URLSearchParams({q: query, page: String(employeePage), history_page: String(ledgerPage)})
     loadPayrollPeriod(`${apiUrl}${selectedPeriod}/?${params}`, controller.signal)
       .then(setPeriod).catch(reason => {if (!controller.signal.aborted) setPeriodError(reason instanceof Error ? reason.message : 'Не удалось загрузить период.')})
     return () => controller.abort()
-  }, [apiUrl, selectedPeriod, query, employeePage, retry])
+  }, [apiUrl, selectedPeriod, query, employeePage, ledgerPage, retry])
 
   useEffect(() => {
     if (selectedPeriod === null || selectedEmployee === null) return
@@ -134,108 +134,95 @@ export default function PayrollPage({apiUrl, csrfToken, distributionsUrl}: Props
     setSelectedPeriod(id); setSelectedEmployee(null); setEmployee(null); setQuery(''); setSearch(''); setEmployeePage(1)
   }
   function chooseEmployee(id: number) {
-    setSelectedEmployee(id); setRepairsPage(1); setPaymentsPage(1); setHistoryPage(1)
+    setPaymentScope('period'); setDetailTab('summary'); setSelectedEmployee(id); setRepairsPage(1); setPaymentsPage(1); setHistoryPage(1)
   }
   function submitSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setEmployeePage(1); setSelectedEmployee(null); setEmployee(null); setQuery(search.trim())
   }
 
   const firstPeriod = status === 'all' && list?.pagination.total === 0
-  const periodReminder = (
-    <p className="payroll-period-reminder">
-      <strong>Важно!</strong> Для расчёта зарплаты мастера за нужные даты обязательно создайте расчётный период.
-    </p>
-  )
   const createAction = list?.can_manage && (
     <button ref={createButton} type="button" className="repair-payroll-action payroll-create" onClick={openCreate}>
       <Plus size={16} aria-hidden="true"/> Новый период
     </button>
   )
 
-  return <div className="repair-payroll-page payroll-workspace">
-    <WorkspaceHeader icon={CreditCard} title="Зарплаты мастеров" description="Начисления и выплаты по расчётным периодам">
-      <div className="workspace-header-actions">
-        {list?.can_pay && (
-          <button ref={paymentButton} type="button" className="repair-payroll-action payroll-pay"
-            onClick={event => {paymentOpener.current = event.currentTarget; setPaymentSuccess(''); setShowPayment(true)}}>
-            <CreditCard size={16} aria-hidden="true"/> Выплатить зарплату
-          </button>
-        )}
-        {!firstPeriod && createAction}
-      </div>
+  useEffect(() => {if (list?.periods.length && selectedPeriod === null) choosePeriod(list.periods[0].id)}, [list, selectedPeriod])
+  useEffect(() => {
+    if (showPayment || (selectedEmployee === null && !showArchive && !quickView)) return
+    const onKey = (event: KeyboardEvent) => {if (event.key === 'Escape') {setSelectedEmployee(null); setShowArchive(false); setQuickView(null)}}
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [selectedEmployee, showArchive, quickView, showPayment])
+  const balanceLabel = (row: {settlement?: {kind: string; amount: string}; current_debt: string}) => row.settlement?.kind === 'advance' ? `Аванс ${amount(row.settlement.amount)}` : row.settlement?.kind === 'debt' ? `Долг ${amount(row.settlement.amount)}` : row.current_debt === '0.00' ? 'Нет задолженности' : amount(row.current_debt)
+  const closeDetail = () => {setSelectedEmployee(null); setEmployee(null)}
+  const summary = period?.summary
+  return <div className="repair-payroll-page payroll-workspace payroll-compact">
+    <WorkspaceHeader icon={CreditCard} title="Зарплаты" description="Расчёт периода и текущие балансы сотрудников">
+      <div className="workspace-header-actions">{createAction}{list?.can_pay && <button ref={paymentButton} className="repair-payroll-action payroll-pay" onClick={event => {paymentOpener.current = event.currentTarget; setShowPayment(true)}}>Выплатить зарплату</button>}</div>
     </WorkspaceHeader>
-    {distributionsUrl && <nav className="repair-payroll-tabs" aria-label="Разделы зарплат"><span aria-current="page">Расчётные периоды</span><a href={distributionsUrl}>Распределяемые расходы</a></nav>}
-    <PageHelp topic="payroll-periods">
-      <p>Выберите даты, за которые рассчитываете зарплату мастера. Если платите раз в две недели, укажите две недели, например с 1 по 14 ноября. Если раз в месяц — весь месяц, например с 1 по 30 ноября.</p>
-      <p>Когда период закончится, выберите мастера, проверьте его ремонты и начисленную сумму. Закройте период, чтобы зафиксировать расчёт.</p>
-      <p>Когда выдадите мастеру деньги, нажмите «Выплатить зарплату» и укажите фактическую дату выплаты.</p>
-      {list && !firstPeriod && list.can_manage && periodReminder}
-    </PageHelp>
-    <section className="repair-panel repair-payroll-panel payroll-register">
-      <div className="repair-section-head">
-        <h2>Расчётные периоды {list && <span className="payroll-count">{list.pagination.total}</span>}</h2>
-        <label className="repair-payroll-status">Статус <select value={status} onChange={event => {setStatus(event.target.value as typeof status); setListPage(1); setSelectedPeriod(null); setSelectedEmployee(null)}}>
-          <option value="all">Все</option><option value="open">Открытые</option><option value="closed">Закрытые</option>
-        </select></label>
-      </div>
-      {actionError && !selectedPeriod && !showCreate && <p className="repair-payroll-error" role="alert">{actionError}</p>}
-      {listError && <p className="repair-payroll-error" role="alert">{listError} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>}
-      {paymentSuccess && <p role="status" className="repair-payroll-note">{paymentSuccess}</p>}
-      {!list && !listError && <p role="status">Загружаем периоды…</p>}
-      {list && (!list.periods.length ? <div className="payroll-register-empty">
-        <span className="payroll-calendar"><CalendarDays size={24} aria-hidden="true"/></span>
-        <h3>{firstPeriod ? 'Первый расчётный период' : 'Нет периодов с таким статусом'}</h3>
-        {firstPeriod ? <>
-          {list.can_manage ? periodReminder : (
-            <p className="payroll-period-reminder"><strong>Важно!</strong> Для расчёта зарплаты за нужные даты попросите сотрудника с правом управления зарплатами создать период.</p>
-          )}
-          {createAction}
-        </> : <button type="button" className="payroll-reset" onClick={() => {setListPage(1); setStatus('all')}}>Показать все периоды</button>}
-      </div> : <div className="repair-payroll-periods">
-        {list.periods.map(row => <button className={`repair-payroll-period${selectedPeriod === row.id ? ' is-selected' : ''}`} type="button" key={row.id} aria-pressed={selectedPeriod === row.id} onClick={() => choosePeriod(row.id)}>
-          <span><strong>{dateLabel(row.start_date)} — {dateLabel(row.end_date)}</strong><small className="payroll-period-meta"><em data-status={row.status}>{row.status_label}</em> Сотрудников: {row.employee_count}</small></span>
-          <span><small>Начислено</small><b>{amount(row.accrued)}</b></span><span><small>Выплаты по датам</small><b>{amount(row.paid_in_dates)}</b></span>
-          <ChevronRight size={18}/>
-        </button>)}
-      </div>)}
-      {list && <Pages value={list.pagination} onChange={setListPage}/>}
+    <section className="repair-panel payroll-toolbar">
+      <label>Расчётный период<select value={selectedPeriod ?? ''} onChange={event => choosePeriod(Number(event.target.value))}>
+        {!list?.periods.length && <option value="">Нет расчётных периодов</option>}
+        {period && !list?.periods.some(row => row.id === period.period.id) && <option value={period.period.id}>{dateLabel(period.period.start_date)} — {dateLabel(period.period.end_date)}</option>}
+        {list?.periods.map(row => <option value={row.id} key={row.id}>{dateLabel(row.start_date)} — {dateLabel(row.end_date)} · {row.status_label}</option>)}
+      </select></label>
+      <div className="payroll-toolbar-actions">{period && <span className={`payroll-period-state payroll-period-state--${period.period.status}`}>{period.period.status_label}</span>}
+      {list?.can_adjust && period?.period.status === 'open' && <><button className="repair-payroll-action" onClick={() => setPeriodModal('edit')}>Редактировать период</button><button className="repair-payroll-action" onClick={() => setPeriodModal('close')}>Закрыть период</button></>}
+      <button className="repair-action" onClick={() => setShowArchive(true)}>Архив периодов</button></div>
     </section>
-    {selectedPeriod !== null && <section className="repair-panel repair-payroll-panel">
-      {periodError && <p className="repair-payroll-error" role="alert">{periodError} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>}
-      {!period && !periodError && <p role="status">Загружаем сотрудников…</p>}
-      {period && <><div className="repair-section-head"><div><span className="repair-eyebrow">{period.period.status_label.toUpperCase()} ПЕРИОД</span>
-        <h2>{dateLabel(period.period.start_date)} — {dateLabel(period.period.end_date)}</h2></div>
-        {list?.can_manage && period.period.status === 'open' && <button type="button" className="repair-payroll-action" onClick={() => {setActionError(''); setConfirmClose(true)}}>Закрыть период</button>}
-        </div>
-        {confirmClose && <div className="repair-payroll-confirm" role="dialog" aria-modal="true" aria-label="Подтверждение закрытия периода"><p>Закрыть период? Начисления будут сохранены в исторических снимках.</p><button type="button" onClick={() => setConfirmClose(false)} disabled={closing}>Отмена</button><button type="button" onClick={submitClose} disabled={closing}>{closing ? 'Закрываем…' : 'Подтвердить закрытие'}</button></div>}
-        {actionError && <p role="alert" className="repair-payroll-error">{actionError}</p>}
-        <p className="repair-payroll-note">{period.payment_note}</p>
-        <form className="repair-payroll-search" onSubmit={submitSearch}><label htmlFor="payroll-employee-search">Сотрудник</label><input id="payroll-employee-search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Поиск по имени"/><button type="submit"><Search size={15}/> Найти</button></form>
-        {!period.employees.length ? <p className="repair-payroll-empty">Сотрудники не найдены.</p> : <div className="repair-payroll-employees">
-          {period.employees.map(row => <button className={`repair-payroll-employee${selectedEmployee === row.id ? ' is-selected' : ''}`} type="button" key={row.id} onClick={() => chooseEmployee(row.id)}>
-            <span><strong>{row.name}</strong><small>Ремонтов: {row.repairs_count}</small></span><span><small>Начислено</small><b>{amount(row.accrued)}</b></span><span><small>{row.settlement?.label || "Текущий баланс"}</small><b>{amount(row.settlement?.amount || row.current_debt)}</b></span><ChevronRight size={18}/>
-          </button>)}
+    <nav className="repair-payroll-tabs" aria-label="Разделы зарплат">{distributionsUrl && <a href={distributionsUrl}>Распределяемые расходы</a>}<button className="repair-action" onClick={() => setQuickView('payments')}>История выплат</button><button className="repair-action" onClick={() => setQuickView('corrections')}>Финансовые корректировки</button></nav>
+    <PageHelp topic="payroll-periods"><p>Начисления, выплаты, расходы и корректировки показаны за выбранный период. Долг и аванс — текущий баланс по всей истории. Закрытие периода фиксирует расчёт и не выполняет выплату.</p></PageHelp>
+    {(listError || periodError || actionError) && <p role="alert" className="repair-payroll-error">{listError || periodError || actionError}</p>}
+    {(periodNotice || paymentSuccess) && <p role="status">{periodNotice || paymentSuccess}</p>}
+    {summary && <div className="payroll-summary-cards">{[
+      ['Начислено за период', summary.accrued], ['Выплачено за период', summary.paid],
+      ['Текущая задолженность', summary.debt], ['Текущие авансы', summary.advance],
+      ['Расходы за период', summary.distributed], ['Корректировки за период', summary.adjustments],
+    ].map(([label, value]) => <div className="repair-panel" key={label}><small>{label}</small><strong>{amount(value)}</strong></div>)}</div>}
+    <section className="repair-panel payroll-staff-panel"><div className="repair-section-head"><h2>Сотрудники</h2><form className="payroll-compact-search" onSubmit={submitSearch}><input aria-label="Поиск сотрудника" placeholder="Поиск сотрудника" value={search} onChange={event => setSearch(event.target.value)}/><button className="repair-action"><Search size={16}/>Найти</button></form></div>
+      {!period && <p role="status">{firstPeriod ? 'Создайте первый расчётный период.' : 'Загружаем расчёт…'}</p>}
+      {period && <div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Сотрудник</th><th>Ремонты</th><th>Начислено за период</th><th>Выплачено за период</th><th>Баланс по всей истории</th><th>Действия</th></tr></thead><tbody>
+        {period.employees.map(row => <tr key={row.id}><td><button className="payroll-name" onClick={() => chooseEmployee(row.id)}>{row.name}</button></td><td>{row.repairs_count}</td><td>{amount(row.accrued)}</td><td>{amount(row.paid_in_dates)}</td><td><span className={`payroll-balance payroll-balance--${row.settlement?.kind || 'neutral'}`}>{balanceLabel(row)}</span></td><td><button className="repair-action" onClick={() => chooseEmployee(row.id)}>Подробнее</button></td></tr>)}
+        {!period.employees.length && <tr><td colSpan={6}>Сотрудники не найдены.</td></tr>}
+      </tbody></table></div>}
+      {period && <Pages value={period.pagination} onChange={page => {setEmployeePage(page); closeDetail()}}/>}
+    </section>
+    {periodModal && period && <PayrollPeriodModal period={period.period} mode={periodModal} apiUrl={apiUrl} csrfToken={csrfToken} onClose={() => setPeriodModal(null)} onSaved={() => {setPeriodNotice(periodModal === 'edit' ? 'Период изменён.' : 'Период закрыт. Выплата не выполнялась.'); setPeriodModal(null); setRetry(value => value + 1)}}/>}
+    {quickView && createPortal(<div className="repair-intake-overlay" onMouseDown={event => {if (event.target === event.currentTarget) setQuickView(null)}}><section className="repair-finance-dialog payroll-detail-modal" role="dialog" aria-modal="true" aria-label={quickView === 'payments' ? 'История выплат' : 'Финансовые корректировки'}><div className="repair-intake-modal-header"><h2>{quickView === 'payments' ? 'История выплат — все сотрудники' : 'Корректировки выбранного периода'}</h2><button className="repair-intake-close" aria-label="Закрыть" onClick={() => setQuickView(null)}>×</button></div><div className="payroll-detail-body"><div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Дата</th><th>Сотрудник</th><th>{quickView === 'payments' ? 'Комментарий' : 'Заказ / причина'}</th><th>Сумма</th></tr></thead><tbody>{quickView === 'payments' ? period?.payment_history.items.map(row => <tr key={row.id}><td>{dateLabel(row.date)}</td><td>{row.employee}</td><td>{row.comment || '—'}</td><td>{amount(row.amount)}</td></tr>) : period?.corrections.map(row => <tr key={row.id}><td>{dateLabel(row.date)}</td><td>{row.employee}</td><td>{row.order} · {row.reason}</td><td>{amount(row.amount)}</td></tr>)}</tbody></table></div>{quickView === 'payments' && period && <Pages value={period.payment_history.pagination} onChange={setLedgerPage}/>}</div></section></div>, document.body)}
+    {showArchive && createPortal(<div className="repair-intake-overlay" onMouseDown={event => {if (event.target === event.currentTarget) setShowArchive(false)}}><section className="repair-finance-dialog payroll-detail-modal" role="dialog" aria-modal="true" aria-label="Архив расчётных периодов"><div className="repair-intake-modal-header"><h2>Архив периодов</h2><button className="repair-intake-close" aria-label="Закрыть" onClick={() => setShowArchive(false)}>×</button></div><div className="repair-finance-form"><label>Статус<select value={status} onChange={event => {setStatus(event.target.value as typeof status); setListPage(1)}}><option value="all">Все</option><option value="open">Открытые</option><option value="closed">Закрытые</option></select></label><div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Период</th><th>Статус</th><th>Начислено</th><th>Выплачено</th></tr></thead><tbody>{list?.periods.map(row => <tr key={row.id}><td><button className="payroll-name" onClick={() => {choosePeriod(row.id); setShowArchive(false)}}>{dateLabel(row.start_date)} — {dateLabel(row.end_date)}</button></td><td>{row.status_label}</td><td>{amount(row.accrued)}</td><td>{amount(row.paid_in_dates)}</td></tr>)}</tbody></table></div>{list && <Pages value={list.pagination} onChange={setListPage}/>}</div></section></div>, document.body)}
+    {selectedEmployee !== null && createPortal(<div className="repair-intake-overlay" onMouseDown={event => {if (event.target === event.currentTarget) closeDetail()}}><section className="repair-finance-dialog payroll-detail-modal" role="dialog" aria-modal="true" aria-label="Детализация зарплаты сотрудника"><div className="repair-intake-modal-header"><div><h2>{employee?.employee.name || 'Сотрудник'}</h2>{period && <small>{dateLabel(period.period.start_date)} — {dateLabel(period.period.end_date)}</small>}</div><button className="repair-intake-close" aria-label="Закрыть" onClick={closeDetail}>×</button></div>
+      <div className="payroll-detail-body">{employee && <div className="payroll-key-totals">
+        <div><small>Заработал за период · после расходов</small><strong>{amount(employee.accrued)}</strong></div>
+        <div><small>Выплачено за период</small><strong>{amount(employee.breakdown.paid_in_period)}</strong></div>
+        <div className="payroll-payable"><small>Осталось выплатить · общий долг</small><strong>{amount(employee.breakdown.payable)}</strong>{employee.breakdown.advance !== '0.00' && <span>Уже выплачен аванс: {amount(employee.breakdown.advance)}</span>}</div>
+      </div>}<nav className="repair-payroll-tabs" aria-label="Детализация сотрудника">{[['summary','Сводка'],['repairs','Ремонты'],['payments','Выплаты'],['expenses','Распределяемые расходы'],['corrections','Финансовые корректировки']].map(([value,label]) => <button className="repair-action" aria-pressed={detailTab === value} onClick={() => setDetailTab(value)} key={value}>{label}</button>)}</nav>
+      {employeeError && <p role="alert">{employeeError}</p>}{!employee && !employeeError && <p role="status">Загрузка…</p>}
+      {employee && <>
+        {detailTab === 'summary' && <div className="payroll-calculation">
+          <h3>Как рассчитана зарплата за период</h3>
+          <dl>
+            <div><dt>Заработано до учёта расходов</dt><dd>{amount(employee.breakdown.before_expenses)}</dd></div>
+            <div><dt>Распределяемые расходы <small>Уменьшают базу зарплаты до применения {employee.breakdown.percent}%</small></dt><dd>{amount(employee.distributed_costs)}</dd></div>
+            <div><dt>Уменьшение зарплаты из-за расходов</dt><dd>− {amount(employee.breakdown.expense_effect)}</dd></div>
+            <div><dt>Финансовые корректировки</dt><dd>{amount(employee.breakdown.adjustments)}</dd></div>
+            <div className="payroll-calculation-total"><dt>Итого начислено после расходов</dt><dd>{amount(employee.accrued)}</dd></div>
+          </dl>
+          <h3>Общий расчёт с сотрудником · вся история</h3>
+          <dl><div><dt>Всего заработал с учётом расходов и корректировок</dt><dd>{amount(employee.total_accrued)}</dd></div>
+            <div><dt>Всего уже выплачено</dt><dd>{amount(employee.total_paid)}</dd></div>
+            <div className="payroll-calculation-total"><dt>{employee.breakdown.advance !== '0.00' ? 'Аванс в счёт следующих начислений' : 'Осталось выплатить'}</dt><dd>{amount(employee.breakdown.advance !== '0.00' ? employee.breakdown.advance : employee.breakdown.payable)}</dd></div></dl>
+          <p className="payroll-detail-note">Расходы уже учтены в начислении и повторно не вычитаются. Выплаты показаны по дате, а остаток к выплате учитывает всю историю сотрудника, включая предыдущие долги и авансы.</p>
         </div>}
-        <Pages value={period.pagination} onChange={page => {setEmployeePage(page); setSelectedEmployee(null); setEmployee(null)}}/>
+        {detailTab === 'repairs' && <><div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Дата / ремонт</th><th>Сумма</th><th>Запчасти</th><th>База</th><th>%</th><th>Начислено</th></tr></thead><tbody>{employee.repairs.items.map((row,index) => <tr key={index}><td>{dateLabel(row.date)} · {row.description}</td><td>{amount(row.revenue)}</td><td>{amount(row.parts_cost)}</td><td>{amount(row.salary_base)}</td><td>{row.percent}%</td><td>{amount(row.salary_amount)}</td></tr>)}</tbody></table></div><Pages value={employee.repairs.pagination} onChange={setRepairsPage}/></>}
+        {detailTab === 'payments' && <><label>Показать<select value={paymentScope} onChange={event => setPaymentScope(event.target.value)}><option value="period">Выплаты за выбранный период</option><option value="history">Полная история выплат</option></select></label><div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Дата</th><th>Комментарий</th><th>Выплачено</th></tr></thead><tbody>{(paymentScope === 'period' ? employee.payments : employee.payment_history).items.map((row,index) => <tr key={index}><td>{dateLabel(row.date)}</td><td>{row.comment || '—'}</td><td>{amount(row.amount)}</td></tr>)}</tbody></table></div><Pages value={(paymentScope === 'period' ? employee.payments : employee.payment_history).pagination} onChange={paymentScope === 'period' ? setPaymentsPage : setHistoryPage}/></>}
+        {detailTab === 'expenses' && <div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Расход</th><th>Часть</th><th>Сумма</th></tr></thead><tbody>{employee.distributions.map((row,index) => <tr key={index}><td>{row.name}</td><td>{row.part_number} / {row.parts_count}</td><td>{amount(row.amount)}</td></tr>)}</tbody></table></div>}
+        {detailTab === 'corrections' && <div className="payroll-table-wrap"><table className="payroll-table"><thead><tr><th>Дата</th><th>Заказ</th><th>Причина</th><th>Поправка зарплаты</th></tr></thead><tbody>{employee.corrections.map(row => <tr key={row.id}><td>{dateLabel(row.date)}</td><td>{row.order}</td><td>{row.reason}</td><td>{amount(row.amount)}</td></tr>)}</tbody></table></div>}
+        {list?.can_pay && <button className="repair-payroll-action payroll-pay" onClick={event => {paymentOpener.current = event.currentTarget; setShowPayment(true)}}>Выплатить сотруднику</button>}
       </>}
-    </section>}
-    {selectedEmployee !== null && <section className="repair-panel repair-payroll-panel">
-      {employeeError && <p className="repair-payroll-error" role="alert">{employeeError} <button type="button" onClick={() => setRetry(value => value + 1)}>Повторить</button></p>}
-      {!employee && !employeeError && <p role="status">Загружаем детализацию…</p>}
-      {employee && <><div className="repair-section-head"><div><span className="repair-eyebrow">ДЕТАЛИЗАЦИЯ</span><h2>{employee.employee.name}</h2></div>
-        {list?.can_pay && <button type="button" className="repair-payroll-action" onClick={event => {paymentOpener.current = event.currentTarget; setPaymentSuccess(''); setShowPayment(true)}}>Выплатить</button>}</div>
-        <div className="repair-payroll-metrics"><div><small>Начислено за период</small><strong>{amount(employee.accrued)}</strong></div><div><small>Распределяемые расходы</small><strong>{amount(employee.distributed_costs)}</strong></div><div><small>{employee.settlement?.label || "Текущий баланс"}</small><strong>{amount(employee.settlement?.amount || employee.current_debt)}</strong></div></div>
-        <p className="repair-payroll-note">{employee.payment_note}</p>
-        <div className="repair-payroll-detail-grid"><div><h3>Ремонты</h3>{employee.repairs.items.length ? <ul>{employee.repairs.items.map((row, index) => <li key={`${row.date}-${index}`}><span>{dateLabel(row.date)} · {row.description}</span><strong>{amount(row.salary_amount)}</strong></li>)}</ul> : <p className="repair-payroll-empty">Ремонтов нет.</p>}<Pages value={employee.repairs.pagination} onChange={setRepairsPage}/></div>
-          <div><h3>Выплаты по датам периода</h3>{employee.payments.items.length ? <ul>{employee.payments.items.map((row, index) => <li key={`${row.date}-${index}`}><span>{dateLabel(row.date)}{row.comment ? ` · ${row.comment}` : ''}</span><strong>{amount(row.amount)}</strong></li>)}</ul> : <p className="repair-payroll-empty">Выплат нет.</p>}<Pages value={employee.payments.pagination} onChange={setPaymentsPage}/></div></div>
-        <div className="repair-payroll-distributions"><h3>История выплат сотруднику</h3>{employee.payment_history.items.length ? <ul>{employee.payment_history.items.map(row => <li key={row.id}><span>{dateLabel(row.date)}{row.comment ? ` · ${row.comment}` : ''}</span><strong>{amount(row.amount)}</strong></li>)}</ul> : <p className="repair-payroll-empty">Выплат нет.</p>}<Pages value={employee.payment_history.pagination} onChange={setHistoryPage}/></div>
-        {employee.distributions.length > 0 && <div className="repair-payroll-distributions"><h3>Распределяемые расходы</h3><ul>{employee.distributions.map((row, index) => <li key={index}><span>{row.name} · часть {row.part_number} из {row.parts_count}</span><strong>{amount(row.amount)}</strong></li>)}</ul></div>}
-      </>}
-    </section>}
-    {showCreate && <div className="repair-payroll-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) dismissCreate()}}><div className="repair-payroll-modal" role="dialog" aria-modal="true" aria-labelledby="payroll-create-title"><h2 id="payroll-create-title">Новый расчётный период</h2><form onSubmit={submitCreate}><label>Дата начала<input ref={startInput} name="start_date" type="date" required value={startDate} onChange={event => setStartDate(event.target.value)}/></label><label>Дата окончания<input name="end_date" type="date" required value={endDate} onChange={event => setEndDate(event.target.value)}/></label><label>Комментарий<textarea name="comment" value={comment} onChange={event => setComment(event.target.value)} rows={3}/></label>{actionError && <p role="alert" className="repair-payroll-error">{actionError}</p>}<div className="repair-payroll-modal-actions"><button type="button" onClick={dismissCreate} disabled={saving}>Отмена</button><button type="submit" disabled={saving}>{saving ? 'Сохраняем…' : 'Создать период'}</button></div></form></div></div>}
-    {showPayment && <SalaryPaymentModal apiUrl={apiUrl.replace(/periods\/$/, 'payments/')} csrfToken={csrfToken}
-      initialEmployee={selectedEmployee} onClose={() => {setShowPayment(false); (paymentOpener.current?.isConnected ? paymentOpener.current : paymentButton.current)?.focus()}}
-      onSaved={() => {focusAfterPayment.current = true; setShowPayment(false); setPaymentSuccess('Выплата проведена. Баланс и история обновлены.'); setHistoryPage(1); setRetry(value => value + 1)}}/>}
-    <p className="repair-payroll-footer"><LockKeyhole size={14} aria-hidden="true"/> Начисления фиксируются при закрытии периода.</p>
+      </div></section></div>, document.body)}
+    {showCreate && <div className="repair-payroll-backdrop" onMouseDown={event => {if (event.target === event.currentTarget) dismissCreate()}}><div className="repair-payroll-modal payroll-create-dialog" role="dialog" aria-modal="true" aria-labelledby="payroll-create-title"><h2 id="payroll-create-title">Новый расчётный период</h2><form onSubmit={submitCreate}><label>Дата начала<input ref={startInput} name="start_date" type="date" required value={startDate} onChange={event => setStartDate(event.target.value)}/></label><label>Дата окончания<input name="end_date" type="date" required value={endDate} onChange={event => setEndDate(event.target.value)}/></label><label>Комментарий<textarea name="comment" value={comment} onChange={event => setComment(event.target.value)}/></label>{actionError && <p role="alert">{actionError}</p>}<div className="repair-payroll-modal-actions"><button type="button" onClick={dismissCreate} disabled={saving}>Отмена</button><button disabled={saving}>{saving ? 'Сохранение…' : 'Создать период'}</button></div></form></div></div>}
+    {showPayment && <SalaryPaymentModal apiUrl={apiUrl.replace(/periods\/$/, 'payments/')} csrfToken={csrfToken} initialEmployee={selectedEmployee} onClose={() => {setShowPayment(false); paymentOpener.current?.focus()}} onSaved={() => {setShowPayment(false); setPaymentSuccess('Выплата проведена. Баланс обновлён.'); setRetry(value => value + 1)}}/>}
+    <p className="repair-payroll-footer"><LockKeyhole size={14}/> Начисления фиксируются при закрытии периода.</p>
   </div>
 }

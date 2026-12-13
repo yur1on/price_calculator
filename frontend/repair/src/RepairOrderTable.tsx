@@ -3,7 +3,7 @@ import {ArrowRight, UserRound} from 'lucide-react'
 import {type RepairDashboard, type RepairOrderRow} from './api'
 import OrderStatusCell from './OrderStatusCell'
 
-type TableOrder = RepairOrderRow | RepairDashboard['recent_orders'][number]
+type TableOrder = (RepairOrderRow | RepairDashboard['recent_orders'][number]) & {is_quick?:boolean}
 
 function isActionRow(order: TableOrder): order is RepairOrderRow {
   return 'allowed_statuses' in order
@@ -39,10 +39,10 @@ export default function RepairOrderTable({orders, timezone, csrfToken, onChanged
     const colorStyle = {'--repair-status-color': order.status_color || '#64748b'} as CSSProperties
     return <tr key={order.id} className="repair-order-clickable-row" style={colorStyle} onClick={event => openOrderFromRow(event, detailUrl)}>
       <td data-label="Устройство"><div className="repair-order-device-head">
-        <strong className="repair-order-device" title={order.device || undefined}>{order.device || 'Устройство не указано'}</strong>
+        <strong className="repair-order-device" title={order.device || undefined}>{order.device || 'Устройство не указано'}</strong>{order.is_quick && <span className="quick-repair-mark">⚡ Быстрый</span>}
         <a className="repair-order-number" href={detailUrl}>№ {order.number}</a>
       </div><span className="repair-issue" title={order.issue_description || undefined}>{order.issue_description || 'Неисправность не указана'}</span></td>
-      <td data-label="Клиент" className="repair-order-client">{order.client || 'Клиент не указан'}</td>
+      <td data-label="Клиент" className="repair-order-client">{order.client || (order.is_quick ? '—' : 'Клиент не указан')}</td>
       <td data-label="Исполнитель" className="repair-order-assignee"><span className="repair-order-assignee-wrap"><UserRound size={14} aria-hidden="true"/>{order.assignee || 'Не назначен'}</span></td>
       <td data-label="Статус">{isActionRow(order) && csrfToken && onChanged
         ? <OrderStatusCell order={order} csrfToken={csrfToken} onChanged={onChanged}/>

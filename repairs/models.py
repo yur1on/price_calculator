@@ -473,3 +473,16 @@ class PageView(models.Model):
 
     def __str__(self):
         return f"{self.path} ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+class AnalyticsLink(PageView):
+    """Dormant proxy retained to match migration 0008; never registered in admin.
+
+    PageView storage is intentionally preserved until its separately approved
+    removal. No visit collection or reporting uses either model.
+    """
+
+    class Meta:
+        proxy = True
+        verbose_name = "Аналитика"
+        verbose_name_plural = "Аналитика"

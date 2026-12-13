@@ -1,0 +1,1 @@
+{% extends "crm_portal/base.html" %}{% block crm_content %}<h1>Удалить заказ</h1><p>Заказ будет аннулирован с сохранением номера, истории и платежей. Возврат денег оформляется отдельно.</p><form method="post" class="repair-finance-form">{% csrf_token %}{{ form.as_p }}<button type="submit" class="crm-btn crm-btn--primary">Аннулировать заказ</button></form>{% endblock %}

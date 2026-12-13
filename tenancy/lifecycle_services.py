@@ -40,8 +40,6 @@ def _locked_order(organization, pk, writer, *, allow_unassigned_master=False):
     order = CRMOrder.objects.select_for_update().filter(pk=pk, organization=organization).first()
     if order is None or not orders_for_organization(organization).filter(pk=pk).exists():
         raise Http404
-    if writer.role == OrganizationMember.Role.MASTER and not allow_unassigned_master and order.employee_id != writer.employee_id:
-        raise Http404
     return order
 
 

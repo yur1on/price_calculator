@@ -1,6 +1,7 @@
 export type SalarySettlement = {kind: string; label: string; amount: string}
 export type Section = 'overview' | 'orders' | 'clients' | 'services' | 'stock' | 'suppliers' | 'analytics' | 'finance' | 'payroll' | 'staff' | 'settings'
 export type RepairContext = {
+  planning_links?: Array<{title: string; url: string; kind: string}>
   organization: {name: string; slug: string; logo_url: string | null}
   role: {code: 'owner' | 'admin' | 'master'; label: string}
   sections: Record<Section, boolean>
@@ -50,9 +51,9 @@ export type RepairFinanceOverview = {
 
 export type PayrollPagination = {page: number; total: number; total_pages: number; has_next: boolean; has_previous: boolean}
 export type PayrollPeriod = {id: number; start_date: string; end_date: string; status: 'open' | 'closed'; status_label: string; calculated_at: string | null; comment: string}
-export type PayrollPeriodList = {periods: Array<PayrollPeriod & {employee_count: number; accrued: string; paid_in_dates: string; date_difference: string}>; status: string; pagination: PayrollPagination; can_manage: boolean; can_pay: boolean}
-export type PayrollPeriodDetail = {period: PayrollPeriod; query: string; payment_note: string; employees: Array<{id: number; name: string; repairs_count: number; accrued: string; distributed_costs: string; paid_in_dates: string; current_debt: string; settlement?: SalarySettlement; next_payment_date: string | null}>; pagination: PayrollPagination}
-export type PayrollEmployeeDetail = {period: PayrollPeriod; employee: {id: number; name: string}; accrued: string; distributed_costs: string; total_accrued: string; total_paid: string; current_debt: string; settlement?: SalarySettlement; distributions: Array<{name: string; amount: string; part_number: number; parts_count: number}>; repairs: {items: Array<{date: string; description: string; salary_amount: string}>; pagination: PayrollPagination}; payments: {items: Array<{date: string; amount: string; comment: string}>; pagination: PayrollPagination}; payment_history: {items: Array<{id: number; date: string; amount: string; comment: string}>; pagination: PayrollPagination}; payment_note: string}
+export type PayrollPeriodList = {periods: Array<PayrollPeriod & {employee_count: number; accrued: string; paid_in_dates: string; date_difference: string}>; status: string; pagination: PayrollPagination; can_manage: boolean; can_pay: boolean; can_adjust?: boolean}
+export type PayrollPeriodDetail = {payment_history: {items: Array<{id: number; employee: string; date: string; comment: string; amount: string}>; pagination: PayrollPagination}; corrections: Array<{id: number; employee: string; date: string; order: string; reason: string; amount: string}>; summary: {accrued: string; paid: string; debt: string; advance: string; distributed: string; adjustments: string}; period: PayrollPeriod; query: string; payment_note: string; employees: Array<{id: number; name: string; repairs_count: number; accrued: string; distributed_costs: string; paid_in_dates: string; current_debt: string; settlement?: SalarySettlement; next_payment_date: string | null}>; pagination: PayrollPagination}
+export type PayrollEmployeeDetail = {breakdown: {before_expenses: string; expense_effect: string; margin: string; percent: string; adjustments: string; paid_in_period: string; payable: string; advance: string}; corrections: Array<{id: number; date: string; order: string; reason: string; amount: string}>; period: PayrollPeriod; employee: {id: number; name: string}; accrued: string; distributed_costs: string; total_accrued: string; total_paid: string; current_debt: string; settlement?: SalarySettlement; distributions: Array<{name: string; amount: string; part_number: number; parts_count: number}>; repairs: {items: Array<{date: string; description: string; revenue: string; parts_cost: string; salary_base: string; percent: string; salary_amount: string}>; pagination: PayrollPagination}; payments: {items: Array<{date: string; amount: string; comment: string}>; pagination: PayrollPagination}; payment_history: {items: Array<{id: number; date: string; amount: string; comment: string}>; pagination: PayrollPagination}; payment_note: string}
 export type PayrollPaymentOptions = {token: string; today: string; employees: Array<{id: number; name: string; debt: string; settlement?: SalarySettlement}>}
 export async function loadPayrollPaymentOptions(url: string): Promise<PayrollPaymentOptions> {
   const response = await fetch(url, {credentials: 'same-origin', headers: {Accept: 'application/json'}})
@@ -167,6 +168,7 @@ export async function saveFinanceEntry(url: string, fields: FinanceEntryFields, 
 }
 
 export type RepairOrderRow = {
+  is_quick?: boolean
   id: number; number: string; accepted_at: string; client: string | null
   device: string; issue_description: string; status: string; status_label: string; status_color: string | null
   workflow_revision: number; status_action_url: string
@@ -174,6 +176,7 @@ export type RepairOrderRow = {
   assignee: string | null; assignee_id: number | null; url: string; react_url: string
 }
 export type RepairOrderDetail = {
+  is_quick?: boolean; quick_service_name?: string; internal_note?: string
   id: number; number: string; status: string; status_label: string; workflow_revision: number; timezone: string
   work_policy_version: number; task_api_url: string; agreement_api_url: string; task_can_manage: boolean
   accepted_at: string; ready_at: string | null; issued_at: string | null
@@ -189,7 +192,7 @@ export type RepairOrderDetail = {
   completion_result: {description: string; author: string | null; created_at: string} | null
   work_details_visible: boolean; parts_visible: boolean
   pricing: {currency: string; works_total: string | null; agreed_price: string | null; initial_price: string | null; final_price: string | null; amount_due: string | null; final_price_visible: boolean; work_agreement_approved: boolean}
-  payment: {due: string; paid: string; remaining: string; reconciled: boolean; history: Array<{id: number; amount: string; method: string; comment: string; received_at: string}> | null} | null
+  payment: {due: string; paid: string; overpayment?: string; remaining: string; reconciled: boolean; history: Array<{id: number; amount: string; method: string; comment: string; received_at: string}> | null} | null
   parts: Array<{name: string; quantity: number}>
   manual_parts: Array<{name: string; cost: string}>
   can_record_manual_parts: boolean
@@ -205,7 +208,7 @@ export type RepairOrderDetail = {
     status: {can_change: boolean; allowed: Array<{value: string; label: string; workflow_status_id?: string}>; completion: {unfinished_tasks: string[]; warnings: string[]; has_work: boolean; has_final_price: boolean; saved_result: string; can_direct: boolean; blocked_reason: string}; url: string}
     assignment: {can_change: boolean; current_member_id: number | null; options: Array<{member_id: number; label: string; employee_id: number | null}>; url: string}
   }
-  django_url: string | null
+  annulled?: boolean; annul_url?: string | null; django_url: string | null
 }
 
 export type RepairTaskRow = {
@@ -259,6 +262,7 @@ export async function postPartAction(url: string, csrfToken: string, itemId?: nu
   if (!response.ok) throw new Error('Не удалось выполнить складскую операцию.')
 }
 export type IntakeOptions = {
+  prefill?: Record<string, string>
   timezone: string; token: string; work_policy_version: number; new_repair_enabled: boolean
   device_types: Array<{name: string}>
   brands: Array<{id: number; name: string}>
@@ -285,8 +289,9 @@ export class WorkValidationError extends Error {
   }
 }
 export type RepairOrders = {
+  can_quick_create?: boolean
   timezone: string
-  filters: {q: string; status: string; view: 'all' | 'accepted' | 'working' | 'ready' | 'issued'; assignee: string; sort: 'newest' | 'oldest'}
+  filters: {q: string; status: string; view: 'all' | 'accepted' | 'working' | 'ready' | 'issued' | 'annulled'; assignee: string; sort: 'newest' | 'oldest'}
   statuses: Array<{value: string; label: string}>
   assignees: Array<{id: number; name: string}>
   pagination: {page: number; page_size: number; total: number; total_pages: number; has_next: boolean; has_previous: boolean}

@@ -58,12 +58,18 @@ def effective_document_contacts(configuration, organization):
     }
 
 
+def require_document_printer(*, organization, user, member):
+    """Operational printing is independent of document template administration."""
+    from .lifecycle_services import require_lifecycle_writer
+    return require_lifecycle_writer(organization=organization, user=user, member=member)
+
+
 def document_for_organization(*, organization, user, member, pk, allow_issued_warranty=False):
     # Documents expose customer contacts and prices. Only the issued warranty
     # additionally permits an administrator explicitly granted issue rights.
     issuer_only = False
     try:
-        require_document_owner(organization=organization, user=user, member=member)
+        require_document_printer(organization=organization, user=user, member=member)
     except PermissionDenied:
         if not allow_issued_warranty:
             raise

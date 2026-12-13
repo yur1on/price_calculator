@@ -199,8 +199,6 @@ def _visible_order(request, order_id):
     ).first()
     if order is None:
         raise Http404
-    if request.tenant.role == OrganizationMember.Role.MASTER and order.employee_id != request.tenant.member.employee_id:
-        raise Http404
     return order
 
 

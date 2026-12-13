@@ -3116,3 +3116,103 @@ button:focus-visible, a:focus-visible { outline: 3px solid #8dadff; outline-offs
   .supplier-settlement-table .supplier-name-cell .supplier-identity { font-size: 14px; }
   .supplier-amount-cell > strong { font-size: 13px; }
 }
+
+.repair-detail-actions .repair-action--danger{background:#b91c1c;border-color:#b91c1c;color:#fff}.repair-detail-actions .repair-action--danger:hover{background:#991b1b;border-color:#991b1b;color:#fff}
+
+.repair-finance-form input[type="checkbox"]{width:20px;min-height:20px;justify-self:start}.repair-finance-dialog .repair-action--danger{background:#b91c1c;border-color:#b91c1c;color:white}
+
+/* Payroll dashboard uses the CRM's existing panels, buttons and modal shell. */
+.payroll-compact .payroll-toolbar{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px 18px;margin-bottom:12px}.payroll-toolbar label{display:grid;gap:5px;font-size:12px;font-weight:600;min-width:250px}.payroll-toolbar select,.payroll-compact-search input,.payroll-detail-body select{min-height:36px;border:1px solid var(--repair-line);border-radius:8px;padding:7px 10px;background:white;color:var(--repair-text)}.payroll-period-state{align-self:center;font-size:12px;color:var(--repair-muted)}.payroll-summary-cards{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;margin:12px 0}.payroll-summary-cards>.repair-panel{padding:14px;display:grid;gap:8px;margin:0}.payroll-summary-cards small{font-size:11px;color:var(--repair-muted)}.payroll-summary-cards strong{font-size:17px;white-space:nowrap}.payroll-table-wrap{overflow:auto}.payroll-table{width:100%;border-collapse:collapse;font-size:12px}.payroll-table th{color:var(--repair-muted);font-size:11px;text-align:left;background:#f7f9fc;padding:10px;white-space:nowrap}.payroll-table td{padding:10px;border-bottom:1px solid var(--repair-line);vertical-align:middle}.payroll-table td:not(:first-child){font-variant-numeric:tabular-nums}.payroll-staff-panel{padding:16px!important}.payroll-compact .repair-action{min-height:32px;font-size:12px;padding:7px 10px}.payroll-compact-search{display:flex;gap:8px}.payroll-name{border:0;background:none;color:#315ca8;text-align:left;font:inherit;font-weight:600;cursor:pointer}.payroll-balance{font-size:12px;white-space:nowrap}.payroll-balance--debt{color:#b45309;background:#fff7ed;border-radius:6px;padding:5px 8px}.payroll-balance--advance{color:#2563eb;background:#eff6ff;border-radius:6px;padding:5px 8px}.payroll-balance--settled,.payroll-balance--neutral{color:#64748b}.payroll-detail-modal{width:min(1040px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}.payroll-detail-body{padding:18px;display:grid;gap:16px}.payroll-detail-body .payroll-summary-cards{grid-template-columns:repeat(4,minmax(0,1fr))}.payroll-detail-body .repair-payroll-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0}.payroll-detail-body .repair-payroll-tabs button[aria-pressed=true]{background:#eaf0ff;border-color:#95b3ee;color:#214e9a}.payroll-detail-body .repair-payroll-tabs button{font:inherit}.payroll-compact>.repair-payroll-tabs{gap:12px;margin:10px 0;align-items:center}.payroll-compact .repair-section-head{gap:12px;margin-bottom:12px}.payroll-compact .crm-actions{display:flex;gap:10px;flex-wrap:wrap}
+@media(max-width:1100px){.payroll-summary-cards{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.payroll-summary-cards,.payroll-detail-body .payroll-summary-cards{grid-template-columns:repeat(2,minmax(0,1fr))}.payroll-toolbar label{min-width:0;width:100%}.payroll-detail-modal{width:calc(100vw - 16px)}.payroll-compact-search{width:100%}.payroll-compact-search input{min-width:0;flex:1}.payroll-summary-cards strong{font-size:15px}.payroll-detail-body{padding:12px}.payroll-compact .repair-section-head{flex-wrap:wrap}}
+
+.payroll-employee-overview{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:12px}.payroll-employee-overview strong{margin-left:8px}.payroll-detail-note{font-size:12px;color:var(--repair-muted);margin:0}.payroll-detail-body .payroll-summary-cards{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:600px){.payroll-detail-body .payroll-summary-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Balanced payroll dialogs: shared rhythm, restrained surfaces and readable totals. */
+.payroll-detail-modal,.payroll-period-dialog{border:1px solid #e2e8f0;border-radius:18px;box-shadow:0 24px 80px #0f172a30;overflow:auto;background:#fff}
+.payroll-detail-modal .repair-intake-modal-header,.payroll-period-dialog .repair-intake-modal-header{padding:22px 24px;background:#f8fafc;border-bottom:1px solid #e8edf4;align-items:center;gap:16px}
+.payroll-detail-modal .repair-intake-modal-header h2,.payroll-period-dialog .repair-intake-modal-header h2{margin:0;font-size:20px;line-height:1.35;letter-spacing:-.3px}
+.payroll-detail-modal .repair-intake-modal-header small{display:block;color:#64748b;font-size:12px;margin-top:5px}
+.payroll-detail-modal .repair-intake-close,.payroll-period-dialog .repair-intake-close,.payroll-form-heading .repair-intake-close{flex:none;width:34px;height:34px;border-radius:9px;font-size:22px;background:#fff;border:1px solid #e2e8f0;color:#64748b}
+.payroll-detail-body{padding:22px 24px;gap:20px;min-width:0}
+.payroll-employee-overview{display:grid;grid-template-columns:1fr 1fr;gap:16px;padding:18px 20px;border:1px solid #e2e8f0;border-radius:12px;background:#f8fafc;align-items:center}
+.payroll-employee-overview>span:first-child{display:grid;gap:7px;color:#64748b;font-size:12px}
+.payroll-employee-overview strong{margin:0;color:#1e293b;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+.payroll-employee-overview>.payroll-balance{justify-self:end;padding:9px 12px;border-radius:8px;font-weight:600;white-space:normal;text-align:right}
+.payroll-detail-body .repair-payroll-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:5px;border:1px solid #e8edf4;border-radius:11px;background:#f8fafc}
+.payroll-detail-body .repair-payroll-tabs button{min-height:44px;margin:0;padding:8px 6px;border:0;border-radius:7px;background:transparent;font-size:12px;line-height:1.35;color:#64748b;font-weight:500;box-shadow:none}
+.payroll-detail-body .repair-payroll-tabs button[aria-pressed=true]{background:white;color:#315ca8;box-shadow:0 1px 5px #0f172a14}
+.payroll-detail-body .payroll-summary-cards{margin:0;gap:12px}
+.payroll-detail-body .payroll-summary-cards>.repair-panel{padding:18px;border:1px solid #e8edf4;border-radius:11px;box-shadow:none;gap:12px;background:#fff}
+.payroll-detail-body .payroll-summary-cards strong{font-size:20px}
+.payroll-detail-body .payroll-table-wrap,.payroll-period-dialog .payroll-table-wrap{border:1px solid #e8edf4;border-radius:11px}
+.payroll-detail-body .payroll-table th,.payroll-period-dialog .payroll-table th{padding:12px 14px}
+.payroll-detail-body .payroll-table td,.payroll-period-dialog .payroll-table td{padding:13px 14px}
+.payroll-detail-body .payroll-table tbody tr:last-child td{border-bottom:0}
+.payroll-detail-body .payroll-table td:not(:first-child){white-space:nowrap}
+.payroll-detail-body>.payroll-pay{justify-self:end;min-width:210px;margin-top:0;border-radius:9px;min-height:40px}
+.payroll-detail-body>label{display:grid;gap:7px;max-width:320px;font-size:12px;color:#64748b}
+.payroll-period-dialog{width:min(820px,calc(100vw - 32px));max-height:calc(100dvh - 32px)}
+.payroll-period-dialog .repair-finance-form{padding:22px 24px;gap:18px}
+.payroll-period-dialog .repair-finance-form>p{margin:0;font-size:13px;line-height:1.65;color:#64748b}
+.payroll-date-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.payroll-date-grid>label{display:grid;gap:8px;min-width:0;font-size:12px;font-weight:600}
+.payroll-period-dialog .payroll-information{padding:14px 16px;background:#eff6ff;border:1px solid #dbeafe;border-radius:10px;color:#385985}
+.payroll-period-dialog .crm-actions{display:flex;justify-content:flex-end;gap:12px;padding-top:16px;border-top:1px solid #e8edf4}
+.payroll-period-dialog .payroll-confirmation{display:flex;align-items:flex-start;gap:10px;font-size:13px;line-height:1.5}
+.payroll-confirmation input{flex:none;margin-top:0}
+.payroll-payment-dialog,.payroll-create-dialog{width:min(560px,calc(100vw - 32px));border-radius:18px;padding:24px;box-shadow:0 24px 80px #0f172a30;border:1px solid #e2e8f0}
+.payroll-form-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:22px}
+.payroll-form-heading h2{margin:0;font-size:20px}
+.payroll-form-heading p{margin:6px 0 0;color:#64748b;font-size:12px}
+.payroll-payment-dialog form,.payroll-create-dialog form{gap:18px}
+.payroll-payment-dialog .repair-payroll-modal-actions,.payroll-create-dialog .repair-payroll-modal-actions{padding-top:18px;border-top:1px solid #e8edf4;gap:12px}
+@media(max-width:600px){
+ .payroll-detail-body{padding:16px;gap:16px}
+ .payroll-detail-modal .repair-intake-modal-header,.payroll-period-dialog .repair-intake-modal-header{padding:18px 16px}
+ .payroll-employee-overview{padding:16px;gap:12px}.payroll-employee-overview strong{font-size:20px}
+ .payroll-detail-body .repair-payroll-tabs{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .payroll-detail-body .repair-payroll-tabs button{font-size:11px;min-height:40px}
+ .payroll-detail-body .payroll-summary-cards{grid-template-columns:1fr}.payroll-detail-body .payroll-summary-cards>.repair-panel{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px}
+ .payroll-detail-body .payroll-summary-cards strong{font-size:17px}
+ .payroll-period-dialog .repair-finance-form{padding:16px}.payroll-date-grid{grid-template-columns:1fr;gap:14px}
+ .payroll-period-dialog .crm-actions{display:grid;grid-template-columns:1fr 1fr}
+ .payroll-detail-body>.payroll-pay{width:100%;justify-self:stretch}
+ .payroll-payment-dialog,.payroll-create-dialog{padding:20px 16px}
+}
+
+/* Align the period controls and make payroll dialog actions unmistakable. */
+.payroll-compact .payroll-toolbar{display:grid;grid-template-columns:minmax(260px,1fr) auto;align-items:end;gap:24px;padding:18px}
+.payroll-compact .payroll-toolbar>label{min-width:0;gap:8px;max-width:420px}
+.payroll-compact .payroll-toolbar select{height:40px;width:100%;font-size:13px}
+.payroll-toolbar-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap;min-height:40px}
+.payroll-toolbar-actions .payroll-period-state{display:inline-flex;align-items:center;justify-content:center;align-self:auto;min-height:30px;padding:4px 12px;border:1px solid #cbd5e1;border-radius:20px;background:#f1f5f9;color:#334155;font-size:12px;font-weight:600;white-space:nowrap;margin-right:4px}
+.payroll-toolbar-actions .payroll-period-state--open{background:#ecfdf5;border-color:#a7f3d0;color:#047857}
+.payroll-compact .payroll-toolbar-actions button{height:40px;min-height:40px;margin:0;padding:0 16px;font-size:12px;border-radius:9px;white-space:nowrap}
+.payroll-detail-body .repair-payroll-tabs{background:#edf2f8;border-color:#cbd5e1;gap:6px;padding:6px}
+.payroll-detail-body .repair-payroll-tabs button{background:#fff;border:1px solid #cbd5e1;color:#334155;font-weight:600;box-shadow:none}
+.payroll-detail-body .repair-payroll-tabs button:hover{background:#e8efff;border-color:#8ba5e8;color:#1e40af}
+.payroll-detail-body .repair-payroll-tabs button[aria-pressed=true]{background:#3155db;border-color:#3155db;color:#fff;box-shadow:0 2px 5px #2544af26}
+.payroll-period-dialog .crm-actions .repair-action,.payroll-payment-dialog .repair-payroll-modal-actions button,.payroll-create-dialog .repair-payroll-modal-actions button{min-height:40px;padding:9px 16px;border:1px solid #94a3b8;background:#fff;color:#334155;border-radius:9px;font-size:13px;font-weight:600}
+.payroll-period-dialog .crm-actions .repair-action:last-child,.payroll-payment-dialog .repair-payroll-modal-actions button[type=submit],.payroll-create-dialog .repair-payroll-modal-actions button:last-child{background:#3155db;border-color:#3155db;color:#fff}
+.payroll-period-dialog .repair-finance-form>button.repair-action{background:#eff4ff;border:1px solid #8ba5e8;color:#2344b4;font-weight:600;min-height:40px;border-radius:9px}
+.payroll-detail-modal button:focus-visible,.payroll-period-dialog button:focus-visible,.payroll-payment-dialog button:focus-visible,.payroll-create-dialog button:focus-visible{outline:3px solid #93b4fb;outline-offset:3px}
+.payroll-period-dialog .crm-actions button:disabled,.payroll-payment-dialog .repair-payroll-modal-actions button:disabled,.payroll-create-dialog .repair-payroll-modal-actions button:disabled{background:#e2e8f0;border-color:#cbd5e1;color:#64748b;opacity:1;cursor:not-allowed}
+@media(max-width:1200px){.payroll-compact .payroll-toolbar{grid-template-columns:1fr;gap:14px}.payroll-compact .payroll-toolbar>label{max-width:none}.payroll-toolbar-actions{justify-content:flex-start}}
+@media(max-width:600px){.payroll-toolbar-actions{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:10px}.payroll-toolbar-actions .payroll-period-state{justify-self:start;margin:0}.payroll-compact .payroll-toolbar-actions button{white-space:normal;height:auto;min-height:40px;padding:8px 10px}.payroll-compact .payroll-toolbar{padding:16px;gap:14px}}
+
+.payroll-key-totals{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.payroll-key-totals>div{display:grid;align-content:start;gap:10px;padding:18px;border:1px solid #dbe3ee;border-radius:12px;background:#f8fafc}.payroll-key-totals small{font-size:12px;line-height:1.5;color:#475569}.payroll-key-totals strong{font-size:24px;color:#1e293b;font-variant-numeric:tabular-nums}.payroll-key-totals .payroll-payable{background:#edf8f2;border-color:#a7d8ba}.payroll-payable strong{color:#166534}.payroll-key-totals span{font-size:12px;color:#3155ad}.payroll-calculation h3{font-size:14px;margin:0 0 12px;color:#334155}.payroll-calculation dl{margin:0 0 22px;border:1px solid #e2e8f0;border-radius:10px;overflow:hidden}.payroll-calculation dl>div{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:12px 16px;border-bottom:1px solid #edf1f6;font-size:13px}.payroll-calculation dl>div:last-child{border-bottom:0}.payroll-calculation dt small{display:block;color:#64748b;font-size:11px;margin-top:4px}.payroll-calculation dd{margin:0;font-weight:600;white-space:nowrap;font-variant-numeric:tabular-nums}.payroll-calculation-total{background:#f1f5fb;font-weight:600}.payroll-calculation-total dd{color:#2548b8;font-size:16px}@media(max-width:600px){.payroll-key-totals{grid-template-columns:1fr;gap:8px}.payroll-key-totals>div{padding:12px 14px;grid-template-columns:1fr auto;align-items:center;gap:8px}.payroll-key-totals strong{font-size:20px}.payroll-key-totals span{grid-column:1/-1}.payroll-calculation dl>div{padding:12px;gap:10px;font-size:12px}}
+
+/* Keep the repairs list aligned with the workspace edges on wide displays. */
+.repair-content.repair-content--orders{width:100%;max-width:none;margin-inline:0;min-width:0}
+
+.repair-planning-page{display:grid;gap:16px;min-width:0}.planning-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.planning-stats>.repair-panel{display:grid;gap:10px;padding:18px;margin:0;text-align:left;border:1px solid #dce5f0;color:#1e293b}.planning-stats small{font-size:12px;color:#64748b}.planning-stats strong{font-size:25px}.planning-filters{display:grid;grid-template-columns:minmax(220px,2fr) 1fr 1fr auto;gap:12px;padding:14px!important}.planning-filters input,.planning-filters select,.planning-date-action input{width:100%;min-width:0;height:40px;padding:8px 12px;border:1px solid #cbd5e1;border-radius:9px;color:#334155;background:#fff}.planning-bookings,.planning-forecast{padding:18px!important;min-width:0}.planning-bookings td small,.planning-forecast td small{display:block;color:#64748b;font-size:12px;line-height:1.6;margin-top:5px}.planning-bookings .payroll-table td{padding:15px 12px}.planning-status{display:inline-block;background:#eff4ff;color:#3155ad;border:1px solid #d5e0f6;border-radius:7px;padding:6px 9px;font-size:12px;white-space:nowrap}.planning-date-action{display:flex;align-items:end;gap:12px}.planning-date-action label{display:grid;gap:7px;font-size:12px;color:#64748b}.planning-meter{height:8px;min-width:150px;max-width:380px;background:#e8eef5;border-radius:8px;overflow:hidden}.planning-meter span{display:block;height:100%;background:#4565df;border-radius:8px}.planning-meter.is-overloaded span{background:#d97706}.planning-detail-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.planning-detail-grid section{background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:18px;font-size:13px}.planning-detail-grid h3{margin:0 0 12px;font-size:15px}.planning-detail-grid h3:not(:first-child){margin-top:22px}.planning-dialog-actions{display:flex;gap:12px;justify-content:flex-end;flex-wrap:wrap}.planning-notice{margin:0;padding:12px 16px;background:#edf8f2;border-radius:9px;color:#166534}.planning-bookings .repair-section-head,.planning-forecast .repair-section-head{gap:16px;flex-wrap:wrap}@media(max-width:900px){.planning-filters{grid-template-columns:1fr 1fr}.planning-filters>input{grid-column:1/-1}.planning-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:600px){.planning-detail-grid{grid-template-columns:1fr}.planning-date-action{flex-wrap:wrap}.planning-bookings,.planning-forecast{padding:12px!important}.planning-filters{gap:8px}.planning-dialog-actions>*{flex:1;text-align:center}.planning-stats>.repair-panel{padding:14px}.planning-stats strong{font-size:22px}}
+
+.repair-nav-item .repair-nav-indicator{flex:none;margin-left:auto;min-width:28px;padding:4px 7px;border:1px solid #536a9d;border-radius:7px;background:#33476b;color:#fff;font-size:11px;font-weight:700;line-height:1.2;text-align:center;font-variant-numeric:tabular-nums}.repair-nav-item .repair-nav-indicator.is-overloaded{background:#713f12;border-color:#b7792b;color:#fef3c7}.repair-nav-item:has(.repair-nav-indicator)>span:not(.repair-nav-indicator){min-width:0;flex:1}
+
+.quick-repair-create-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.quick-repair-create-actions button{font:inherit;cursor:pointer}.quick-repair-mark{display:inline-flex;align-items:center;gap:5px;border:1px solid #f0d7a4;background:#fff7e6;color:#82520c;border-radius:6px;padding:4px 7px;font-size:11px;font-weight:600;white-space:nowrap}.quick-repair-dialog{width:min(650px,calc(100vw - 24px))}.quick-repair-dialog h2{display:flex;align-items:center;gap:8px}.quick-repair-dialog header small{display:block;color:#64748b;font-size:12px;margin-top:6px}.quick-repair-dialog select{width:100%;min-height:40px;padding:8px 10px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155}.quick-repair-card{display:grid;gap:18px}.quick-repair-card>.repair-panel{padding:20px}.quick-repair-card h1{font-size:23px;margin:12px 0}.quick-repair-history{padding:12px 0;border-bottom:1px solid #e2e8f0}.quick-repair-history p{margin:6px 0;font-size:13px}.quick-repair-history small{color:#64748b;font-size:11px}@media(max-width:700px){.quick-repair-create-actions{width:100%;display:grid;grid-template-columns:1fr 1fr}.quick-repair-create-actions .repair-create-action{justify-content:center;padding:10px;font-size:12px}}
+
+.repair-order-extra-filters{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:700px){.repair-order-extra-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.repair-order-extra-filters label:last-child{grid-column:auto}}
+
+/* Annulled orders are a secondary filter, leaving five primary status tiles. */
+.repair-orders-meta-actions{display:flex;align-items:center;justify-content:flex-end;gap:12px;flex-wrap:wrap}.repair-orders-annulled-filter{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 9px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#475569;font:inherit;font-weight:600;cursor:pointer}.repair-orders-annulled-filter:hover{background:#f1f5f9;border-color:#94a3b8}.repair-orders-annulled-filter[aria-pressed=true]{background:#fff1f2;color:#9f1239;border-color:#fda4af}.repair-orders-annulled-filter:focus-visible{outline:2px solid #7194ff;outline-offset:2px}@media(max-width:700px){.repair-orders-meta-actions{gap:8px;justify-content:flex-start}.repair-orders-annulled-filter{min-height:32px}}
