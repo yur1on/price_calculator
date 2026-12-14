@@ -1,0 +1,70 @@
+name: TEHSFERA CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tehsfera-ci
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: tehsfera_ci
+          POSTGRES_USER: tehsfera_ci
+          POSTGRES_PASSWORD: ci_placeholder
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U tehsfera_ci -d tehsfera_ci"
+          --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/repair/package-lock.json
+      - name: Backend checks and tests
+        env:
+          DJANGO_SECRET_KEY: ci-only-secret
+          DJANGO_DEBUG: 'true'
+          DB_HOST: 127.0.0.1
+          DB_PORT: '5432'
+          DB_NAME: tehsfera_ci
+          DB_USER: tehsfera_ci
+          DB_PASSWORD: ci_placeholder
+        run: |
+          python -m pip install -r requirements.txt
+          python manage.py check
+          python manage.py makemigrations --check --dry-run
+          CRM_REACT_ENABLED=0 python manage.py test --noinput
+          CRM_REACT_ENABLED=1 python manage.py test tenancy.test_react_operations tenancy.test_react_orders tenancy.test_react_settings tenancy.test_financial_adapter tenancy.test_salary_advances --noinput
+      - name: TypeScript, React tests and build
+        working-directory: frontend/repair
+        run: |
+          npm ci
+          npm test
+          npm run build:django
+      - name: Validate production Compose without printing secrets
+        env:
+          DB_NAME: ci_database
+          DB_USER: ci_user
+          DB_PASSWORD: ci_placeholder
+          DJANGO_SECRET_KEY: ci_placeholder
+        run: docker compose -p tehsfera -f docker-compose.yml config --quiet
+      - name: Shell syntax
+        run: for f in docker/entrypoint.sh scripts/*.sh; do bash -n "$f" || exit 1; done
