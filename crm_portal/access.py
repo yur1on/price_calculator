@@ -1,6 +1,6 @@
 from functools import wraps
 from django.contrib.auth.decorators import login_required
-from django.core.exceptions import PermissionDenied
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.http import JsonResponse, Http404
 from django.shortcuts import get_object_or_404
 from django.views.decorators.cache import never_cache
@@ -28,6 +28,10 @@ def repair_view(view, *, api=False):
             request.organization = member.organization
             request.tenant = request.tenant_context = TenantContext(member.organization, member)
             return view(request, slug, *args, **kwargs)
+        except ValidationError as exc:
+            if api:
+                return JsonResponse({"error": exc.messages[0]}, status=409)
+            raise
         except Http404:
             if api:
                 return JsonResponse({"error": "Запись не найдена."}, status=404)

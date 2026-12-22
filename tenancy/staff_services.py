@@ -347,45 +347,61 @@ def revoke_invitation(*, organization, actor, username):
 
 
 @transaction.atomic
-def assign_master(*, organization, actor, order_id, member_id):
-    _owner(organization, actor, lock=True)
-    if not str(member_id).isdecimal() or len(str(member_id)) > 18:
-        raise ValidationError("Выберите действующего мастера этой мастерской.")
+def assign_master(*, organization, actor, order_id, member_id=None, employee_id=None):
+    from crm.services import sync_finance_repair
+    from finance.models import PayrollRepairSnapshot, RepairFinance
+    from .lifecycle_services import require_lifecycle_writer
+
+    writer = OrganizationMember.objects.filter(organization=organization, user=actor).first()
+    if writer is None:
+        raise PermissionDenied
+    require_lifecycle_writer(organization=organization, user=actor, member=writer, lock=True)
     order = CRMOrder.objects.select_for_update().filter(pk=order_id, organization=organization).first()
     if order is None or not orders_for_organization(organization).filter(pk=order_id).exists():
         raise Http404
-    # Financialized repairs require a later, finance-aware reassignment service.
-    if order.finance_repair_id or order.part_usages.exists() or order.status == CRMOrder.Status.ISSUED:
-        raise ValidationError("Назначение для этого ремонта требует финансовой проверки.")
-    member = OrganizationMember.objects.select_for_update(of=("self",)).filter(
-        pk=member_id, organization=organization,
-        role__in=(OrganizationMember.Role.MASTER, OrganizationMember.Role.OWNER),
-        status=OrganizationMember.Status.APPROVED, user__is_active=True,
-    ).select_related("employee", "user").first()
-    if member is not None and member.role == OrganizationMember.Role.OWNER and member.employee_id is None:
-        member.employee = Employee.objects.create(
-            organization=organization,
-            name=(member.user.get_full_name() or member.user.get_username())[:120],
-            user=None, is_owner=True, default_percent=0,
-        )
-        member.save(update_fields=["employee", "updated_at"])
-    if member is not None and (
-        member.employee_id is None or member.employee.organization_id != organization.pk
-        or not member.employee.is_active or member.employee.user_id not in (None, member.user_id)
-        or member.employee.is_owner != (member.role == OrganizationMember.Role.OWNER)
-    ):
-        member = None
-    if member is None:
+    if order.status in (CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED):
+        raise ValidationError("Мастер выданного или отменённого ремонта не изменяется.")
+    linked_repair = RepairFinance.objects.select_for_update().filter(
+        pk=order.finance_repair_id, organization=organization,
+    ).first() if order.finance_repair_id else RepairFinance.objects.select_for_update().filter(
+        crm_part_usages__order=order, organization=organization,
+    ).first()
+    if linked_repair and PayrollRepairSnapshot.objects.filter(repair=linked_repair).exists():
+        raise ValidationError("Мастер ремонта с закрытым начислением не изменяется.")
+    if member_id not in (None, ""):
+        if not str(member_id).isascii() or not str(member_id).isdecimal() or len(str(member_id)) > 18:
+            raise ValidationError("Выберите действующего мастера этой мастерской.")
+        member = OrganizationMember.objects.select_for_update(of=("self",)).filter(
+            pk=member_id, organization=organization,
+            role__in=(OrganizationMember.Role.MASTER, OrganizationMember.Role.OWNER),
+            status=OrganizationMember.Status.APPROVED, user__is_active=True,
+        ).select_related("employee", "user").first()
+        if member is not None and member.role == OrganizationMember.Role.OWNER and member.employee_id is None:
+            member.employee = Employee.objects.create(
+                organization=organization,
+                name=(member.user.get_full_name() or member.user.get_username())[:120],
+                user=None, is_owner=True, default_percent=0,
+            )
+            member.save(update_fields=["employee", "updated_at"])
+        employee_id = member.employee_id if member else None
+    if not str(employee_id).isascii() or not str(employee_id).isdecimal() or len(str(employee_id)) > 18:
         raise ValidationError("Выберите действующего исполнителя этой мастерской.")
-    if order.employee_id == member.employee_id:
+    employee = Employee.objects.select_for_update().filter(pk=employee_id, organization=organization, is_active=True).first()
+    if employee is None or (employee.user_id and not OrganizationMember.objects.filter(
+        organization=organization, user_id=employee.user_id, employee=employee,
+        status=OrganizationMember.Status.APPROVED, user__is_active=True,
+        role__in=(OrganizationMember.Role.MASTER, OrganizationMember.Role.OWNER),
+    ).exists()):
+        raise ValidationError("Выберите действующего исполнителя этой мастерской.")
+    if order.employee_id == employee.pk:
         return order, False
     old_name = Employee.objects.filter(pk=order.employee_id).values_list("name", flat=True).first() or "Не назначен"
-    CRMOrder.objects.filter(pk=order.pk, organization=organization).update(
-        employee_id=member.employee_id, updated_at=timezone.now(),
-    )
+    CRMOrder.objects.filter(pk=order.pk, organization=organization).update(employee=employee, updated_at=timezone.now())
+    order.employee = employee
+    if linked_repair:
+        sync_finance_repair(order)
     CRMEvent.objects.create(
         order=order, author=actor, event_type=CRMEvent.Type.EMPLOYEE,
-        description="Мастер назначен.", old_value=old_name, new_value=member.employee.name,
+        description="Мастер назначен.", old_value=old_name, new_value=employee.name,
     )
-    order.employee_id = member.employee_id
     return order, True

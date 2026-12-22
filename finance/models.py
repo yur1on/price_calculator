@@ -227,6 +227,8 @@ class SalaryPayment(models.Model):
         super().clean()
         if self.employee_id and self.employee.is_owner:
             raise ValidationError({"employee": "Владельцу зарплата не начисляется."})
+        if PayrollPeriod.objects.filter(organization_id=self.organization_id, status=PayrollPeriod.Status.OPEN).count() > 1:
+            raise ValidationError("В мастерской несколько открытых расчётных периодов. Сначала устраните конфликт периодов.")
 
     def save(self, *args, **kwargs):
         self.full_clean()
@@ -726,12 +728,23 @@ class PayrollPeriod(models.Model):
             raise ValidationError({"end_date": "Конец периода не может быть раньше начала."})
         if self.pk and PayrollPeriod.objects.filter(pk=self.pk, status=self.Status.CLOSED).exists():
             raise ValidationError("Закрытый расчётный период нельзя изменять.")
+        existing_open = bool(self.pk and PayrollPeriod.objects.filter(pk=self.pk, status=self.Status.OPEN).exists())
+        if self.organization_id and self.status == self.Status.OPEN and not existing_open and PayrollPeriod.objects.filter(
+            organization_id=self.organization_id, status=self.Status.OPEN,
+        ).exclude(pk=self.pk).exists():
+            raise ValidationError("В мастерской уже есть открытый расчётный период. Закройте его перед созданием следующего.")
         if self.organization_id and self.start_date and self.end_date and PayrollPeriod.objects.filter(
             organization_id=self.organization_id, start_date__lte=self.end_date, end_date__gte=self.start_date,
         ).exclude(pk=self.pk).exists():
             raise ValidationError("Расчётный период пересекается с существующим периодом.")
 
     def save(self, *args, **kwargs):
+        if self.organization_id:
+            from tenancy.models import Organization
+            with transaction.atomic():
+                Organization.objects.select_for_update().get(pk=self.organization_id)
+                self.full_clean()
+                return super().save(*args, **kwargs)
         self.full_clean()
         return super().save(*args, **kwargs)
 

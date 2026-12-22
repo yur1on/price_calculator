@@ -143,3 +143,34 @@ def repair_system(request, slug):
                 policy.enabled = enabled
                 policy.save(update_fields=["enabled"])
     return JsonResponse({"new_repair_enabled": enabled, "changed": changed})
+
+
+from django.views.decorators.http import require_http_methods
+
+@never_cache
+@require_http_methods(["GET", "POST"])
+def online_booking(request, slug):
+    _access(request)
+    if request.organization.slug != "tehsfera":
+        raise PermissionDenied
+    from repairs.models import OnlineBookingSettings
+    from django.conf import settings
+    if request.method == "POST":
+        from django import forms
+        class PolicyForm(forms.Form):
+            repairs_max_parallel_appointments = forms.IntegerField(min_value=1, max_value=100)
+            include_internal = forms.BooleanField(required=False)
+        if set(request.POST) - {"repairs_max_parallel_appointments", "include_internal"} or any(len(request.POST.getlist(k)) != 1 for k in request.POST):
+            return JsonResponse({"error":"Некорректная форма."},status=400)
+        form = PolicyForm(request.POST)
+        if not form.is_valid():
+            return JsonResponse({"errors":_errors(form)},status=400)
+        with transaction.atomic():
+            Organization.objects.select_for_update().get(pk=request.organization.pk)
+            row,_ = OnlineBookingSettings.objects.select_for_update().get_or_create(pk=1)
+            row.repairs_max_parallel_appointments = form.cleaned_data["repairs_max_parallel_appointments"]
+            row.include_internal = form.cleaned_data["include_internal"]
+            row.save()
+    row = OnlineBookingSettings.objects.filter(pk=1).first()
+    return JsonResponse({"repairs_max_parallel_appointments":row.repairs_max_parallel_appointments if row and row.repairs_max_parallel_appointments is not None else settings.REPAIRS_MAX_PARALLEL_APPOINTMENTS,
+        "include_internal":bool(row and row.include_internal)})

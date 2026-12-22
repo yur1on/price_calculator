@@ -40,7 +40,8 @@ class PeriodChangesTests(TestCase):
         self.assertEqual(payroll_preview(self.period, self.employee)["revenue"], 200)
         future.refresh_from_db()
         self.assertEqual(future.date, self.day+timedelta(days=3))
-        next_period = PayrollPeriod.objects.create(organization=self.organization, start_date=self.day+timedelta(days=1), end_date=self.day+timedelta(days=7))
+        # Explicitly model a preexisting legacy conflict; new writes reject this state.
+        next_period = PayrollPeriod.objects.bulk_create([PayrollPeriod(organization=self.organization, start_date=self.day+timedelta(days=1), end_date=self.day+timedelta(days=7))])[0]
         self.assertEqual(payroll_preview(next_period, self.employee)["revenue"], 100)
         with self.assertRaises(ValidationError): self.call(end=str(self.day+timedelta(days=3)))
 
@@ -92,12 +93,17 @@ class PeriodChangesTests(TestCase):
         self.assertEqual(payroll_preview(self.period, self.employee)["salary_adjustment"], 0)
         from finance.services import payroll_balance
         self.assertEqual(payroll_balance(self.employee, self.period)["balance"], 7)
-        next_period = PayrollPeriod.objects.create(organization=self.organization, start_date=self.day,
-            end_date=self.day)
+        # Legacy conflict is deliberately imported without calling the new create path.
+        next_period = PayrollPeriod.objects.bulk_create([PayrollPeriod(organization=self.organization, start_date=self.day,
+            end_date=self.day)])[0]
         self.assertEqual(payroll_preview(next_period, self.employee)["salary_adjustment"], 7)
         args = dict(organization=self.organization, user=self.owner, member=self.owner_member, pk=next_period.pk,
             start=str(self.day), end=str(self.day), expected_start=str(self.day), expected_end=str(self.day),
             operation_key=uuid4(), close=True)
+        with self.assertRaises(ValidationError):
+            change_period(**args, preview=True)
+        earlier = self.call(close=True, preview=True, end=str(self.day-timedelta(days=1)))
+        self.call(close=True, end=str(self.day-timedelta(days=1)), expected_summary=earlier["employees"])
         preview = change_period(**args, preview=True)
         change_period(**args, expected_summary=preview["employees"])
         correction.refresh_from_db()

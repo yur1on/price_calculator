@@ -564,6 +564,49 @@ class DistributedPayrollTests(TestCase):
         self.assertEqual(data["salary_base"], Decimal("2170.00"))
         self.assertEqual(data["salary_amount"], Decimal("759.50"))
 
+    def test_2000_margin_30_allocation_through_close_and_payment(self):
+        from .services import payroll_balance
+        from .models import SalaryPayment
+        RepairFinance.objects.all().delete()
+        RepairFinance.objects.create(
+            date=date(2026, 9, 5), description="Контрольный ремонт", revenue="2000.00",
+            part_cost="0.00", employee=self.master, master_percent="35.00",
+        )
+        self.assertEqual(RepairFinance.objects.get().master_salary, Decimal("700.00"))
+        preview = payroll_preview(self.period, self.master)
+        self.assertEqual((preview["repair_margin"], preview["distributed_costs"], preview["salary_base"], preview["salary_amount"]),
+                         (Decimal("2000.00"), Decimal("30.00"), Decimal("1970.00"), Decimal("689.50")))
+        self.assertEqual(payroll_balance(self.master, self.period)["balance"], Decimal("689.50"))
+        self.close_period(self.period)
+        calc = PayrollCalculation.objects.get(period=self.period, employee=self.master)
+        self.assertEqual((calc.distributed_costs, calc.salary_base, calc.salary_amount),
+                         (Decimal("30.00"), Decimal("1970.00"), Decimal("689.50")))
+        self.assertEqual(payroll_balance(self.master)["balance"], Decimal("689.50"))
+        SalaryPayment.objects.create(employee=self.master, date=date(2026, 9, 15), amount=Decimal("200.00"))
+        self.assertEqual(payroll_balance(self.master)["balance"], Decimal("489.50"))
+
+    def test_tiny_shared_expense_allocates_exact_cents_across_masters(self):
+        self.distributed.total_cost = Decimal("0.01")
+        self.distributed.periods_count = 1
+        self.distributed.save()
+        self.distributed.employees.add(self.other)
+        first = payroll_preview(self.period, self.master)["distributed_costs"]
+        second = payroll_preview(self.period, self.other)["distributed_costs"]
+        self.assertEqual(first + second, Decimal("0.01"))
+
+    def test_closed_snapshot_never_assigns_negative_expense_to_zero_margin_repair(self):
+        RepairFinance.objects.all().delete()
+        for revenue in ("0.01", "0.01", "0.00"):
+            RepairFinance.objects.create(date=date(2026, 9, 5), description=f"Ремонт {revenue}",
+                revenue=revenue, part_cost="0.00", employee=self.master, master_percent="35.00")
+        self.distributed.total_cost = Decimal("0.01")
+        self.distributed.periods_count = 1
+        self.distributed.save()
+        self.close_period(self.period)
+        rows = list(PayrollCalculation.objects.get(period=self.period, employee=self.master).repair_snapshots.all())
+        self.assertEqual(sum((row.distributed_cost_share for row in rows), Decimal("0")), Decimal("0.01"))
+        self.assertTrue(all(row.distributed_cost_share >= 0 for row in rows))
+
     def test_multiple_distributions_are_summed_and_employee_specific(self):
         second = DistributedExpense.objects.create(
             name="Оплётка", category=self.category, start_date=date(2026, 9, 1),
@@ -770,7 +813,7 @@ class PayrollEligibilityTests(TestCase):
         self.assertEqual(preview["salary_amount"], Decimal("77.00"))
 
     def test_repair_created_in_previous_period_belongs_to_issue_period(self):
-        previous = PayrollPeriod.objects.create(start_date=date(2026, 9, 19), end_date=date(2026, 10, 3))
+        previous = PayrollPeriod.objects.create(start_date=date(2026, 9, 19), end_date=date(2026, 10, 3), status=PayrollPeriod.Status.CLOSED)
         repair = self.crm_repair(
             description="Выдан после прошлого периода", repair_date=date(2026, 10, 2), status=CRMOrder.Status.ISSUED,
             issued_at=timezone.make_aware(datetime(2026, 10, 4, 9, 30)),

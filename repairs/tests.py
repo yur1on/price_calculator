@@ -60,6 +60,7 @@ class BookingSuccessViewTests(TestCase):
         )
         start = timezone.now() + timedelta(days=1)
         self.appointment = Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
             phone_model=self.model,
             repair_type=self.repair_type,
             start=start,
@@ -85,6 +86,7 @@ class BookingSuccessViewTests(TestCase):
 
     def test_booking_success_rejects_token_for_another_appointment(self):
         other = Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
             phone_model=self.model,
             repair_type=self.repair_type,
             start=self.appointment.start + timedelta(hours=2),
@@ -126,6 +128,7 @@ class BookingSuccessViewTests(TestCase):
         with patch("repairs.signals._available_credit", side_effect=RuntimeError("balance failed")):
             with self.assertLogs("repairs.signals", level="ERROR") as captured:
                 appointment = Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
                     phone_model=self.model, repair_type=self.repair_type,
                     start=start, end=start + timedelta(hours=1),
                     customer_name="Лог", customer_phone="+375291112233",
@@ -315,6 +318,7 @@ class BookingFormViewTests(TestCase):
         start = datetime.fromisoformat(slot)
         with self.settings(REPAIRS_MAX_PARALLEL_APPOINTMENTS=1):
             Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
                 phone_model=self.model, repair_type=self.repair_type,
                 start=start, end=start + timedelta(minutes=30),
                 customer_name="Другой клиент", customer_phone="+375291111111",
@@ -526,6 +530,7 @@ class BookingFormViewTests(TestCase):
         start = datetime.fromisoformat(self._monday_slot(12))
         for number in range(2):
             appointment = Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
                 phone_model=self.model, repair_type=self.repair_type,
                 start=start, end=start + timedelta(minutes=30),
                 customer_name=f"Старый {number}", customer_phone=f"+37529111111{number}",
@@ -611,6 +616,47 @@ class ConcurrentBookingPostgresTests(TransactionTestCase):
         self.assertEqual([status for status, _ in results], [302, 302])
         self.assertEqual(Appointment.objects.count(), 1)
         self.assertEqual(sum("/success/" in url for _, url in results), 1)
+
+
+@override_settings(REPAIRS_MAX_PARALLEL_APPOINTMENTS=2)
+class TwoChannelBookingPostgresTests(TransactionTestCase):
+    def test_three_simultaneous_posts_respect_two_channels(self):
+        if connection.vendor != "postgresql":
+            self.skipTest("Requires PostgreSQL row-level locking")
+
+        brand = PhoneBrand.objects.create(name="Race", slug="race")
+        model = PhoneModel.objects.create(brand=brand, name="Phone", slug="phone", category="phone")
+        repair_type = RepairType.objects.create(name="Repair", slug="repair", default_duration_min=120)
+        ModelRepairPrice.objects.create(
+            phone_model=model, repair_type=repair_type, price="100", duration_min=120,
+        )
+        day = timezone.localdate() + timedelta(days=1)
+        WorkingHour.objects.create(weekday=day.weekday(), start=time(9), end=time(18))
+        WorkshopDayCapacity.objects.create(date=day, capacity_minutes=720, reserve_minutes=0)
+        slot = timezone.make_aware(datetime.combine(day, time(12))).isoformat()
+        url = reverse("repairs:book", args=[brand.slug, model.slug, repair_type.slug])
+        barrier = Barrier(3)
+
+        def submit(number):
+            close_old_connections()
+            try:
+                client = Client()
+                barrier.wait(timeout=10)
+                response = client.post(url, {
+                    "slot": slot, "booking_step": "confirm",
+                    "customer_name": f"Клиент {number}",
+                    "customer_phone": f"+37529111111{number}",
+                    "consent": "on",
+                })
+                return response.status_code, response.url
+            finally:
+                connection.close()
+
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            results = list(pool.map(submit, (1, 2, 3)))
+        self.assertEqual([status for status, _ in results], [302, 302, 302])
+        self.assertEqual(Appointment.objects.count(), 2)
+        self.assertEqual(sum("/success/" in url for _, url in results), 2)
 
 
 class ContactsPageTests(TestCase):

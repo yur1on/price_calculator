@@ -44,6 +44,7 @@ class WorkshopCapacityTests(TestCase):
 
     def appointment(self, *, status="new", minutes=120, hour=10):
         item = Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
             phone_model=self.phone, repair_type=self.repair_type,
             start=self.aware(hour), end=self.aware(hour) + timedelta(minutes=30),
             customer_name="Клиент", customer_phone="+375291111111",
@@ -123,6 +124,7 @@ class WorkshopCapacityTests(TestCase):
         start = timezone.make_aware(datetime.combine(day, time(12)))
         for number in range(2):
             appointment = Appointment.objects.create(
+            source=Appointment.Source.ONLINE,
                 phone_model=self.phone, repair_type=self.repair_type,
                 start=start, end=start + timedelta(minutes=30),
                 customer_name=f"Клиент {number}", customer_phone=f"+37529111111{number}",
@@ -161,10 +163,11 @@ class WorkshopCapacityTests(TestCase):
         self.assertTrue(slot_is_available(self.aware(15), 60))
 
     def test_short_free_window_does_not_fit_long_repair(self):
-        self.appointment(minutes=120, hour=12)
-        self.appointment(minutes=120, hour=14)
-        self.assertFalse(slot_is_available(self.aware(13), 120))
-        self.assertTrue(slot_is_available(self.aware(16), 120))
+        for _ in range(2):
+            self.appointment(minutes=120, hour=12)
+            self.appointment(minutes=120, hour=15)
+        self.assertFalse(slot_is_available(self.aware(14), 120))
+        self.assertTrue(slot_is_available(self.aware(17), 60))
 
     def test_generated_intake_slots_use_thirty_minute_grid(self):
         tomorrow = self.today + timedelta(days=1)
@@ -224,11 +227,11 @@ class WorkshopCapacityTests(TestCase):
         old.save(update_fields=["end"])
         self.assertFalse(slot_is_available(self.aware(11), 30))
 
-    def test_capacity_allows_short_work_but_rejects_long_work(self):
+    def test_workshop_minutes_do_not_limit_online_channels(self):
         WorkshopDayCapacity.objects.create(date=self.today, capacity_minutes=180, reserve_minutes=0)
         self.order(CRMOrder.Status.ACCEPTED, 120)
         self.assertTrue(slot_is_available(self.aware(10), 60))
-        self.assertFalse(slot_is_available(self.aware(11), 90))
+        self.assertTrue(slot_is_available(self.aware(11), 90))
 
     def test_conversion_is_counted_once_in_crm_not_twice(self):
         appointment = self.appointment(minutes=60)
@@ -333,6 +336,7 @@ class CapacitySnapshotTests(TestCase):
         self.assertEqual(rows[self.today + timedelta(days=2)]["available"], 0)
         self.assertEqual(rows[self.today + timedelta(days=3)]["backlog"], 700)
 
+    @override_settings(REPAIRS_MAX_PARALLEL_APPOINTMENTS=1)
     def test_fresh_check_sees_new_reservation(self):
         snapshot = CapacitySnapshot(self.today, self.today)
         self.assertTrue(snapshot.slot_is_available(self.aware(9), 540))
@@ -439,7 +443,7 @@ class CapacitySnapshotTests(TestCase):
                     for appointment in Appointment.objects.filter(status__in=("new", "confirmed")).prefetch_related("items")
                 )
                 service_end = timezone.localtime(start + timedelta(minutes=120)).time()
-                if working and available >= 120 and service_end <= time(18) and not blocked and overlaps < 2:
+                if working and service_end <= time(18) and not blocked and overlaps < 2:
                     old_slots.append(start)
                 if snapshot.slot_is_available(start, 120):
                     new_slots.append(start)

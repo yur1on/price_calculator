@@ -124,7 +124,7 @@ export default function FinancePage({apiUrl, reactUrl, csrfToken}: Props) {
           <h2><span className="finance-metric-icon"><ArrowDownRight size={18} aria-hidden="true"/></span> Расходы и начисления</h2>
           <dl>
             <div><dt>Себестоимость деталей</dt><dd>{money(data.summary.parts)}</dd></div>
-            <div><dt>Начисления мастерам</dt><dd>{money(data.summary.salary)}</dd></div>
+            <div><dt>Зарплата по ремонтам до распределения</dt><dd>{money(data.summary.salary)}</dd></div>
             <div><dt>Общие расходы</dt><dd>{money(data.summary.expenses)}</dd></div>
           </dl>
         </div>

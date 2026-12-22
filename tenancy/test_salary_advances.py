@@ -12,7 +12,7 @@ from tenancy.models import Organization, OrganizationMember
 
 class SalaryAdvanceTests(TestCase):
     def setUp(self):
-        self.org = Organization.objects.get(slug="tehsfera")
+        self.org, _ = Organization.objects.get_or_create(slug="tehsfera", defaults={"name": "Техсфера"})
         self.owner = get_user_model().objects.create_user("advance-owner")
         self.member = OrganizationMember.objects.create(organization=self.org,user=self.owner,role="owner",status="approved")
         master = get_user_model().objects.create_user("advance-master")

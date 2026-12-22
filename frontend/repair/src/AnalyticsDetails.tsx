@@ -27,14 +27,14 @@ export default function AnalyticsDetails({data}: {data: RepairAnalytics}) {
       {data.masters.length ? <div className="repair-table-wrap">
         <table className="repair-data-table analytics-details-table" aria-labelledby="analytics-masters">
           <thead><tr><th scope="col">Мастер</th><th scope="col">Выдано</th><th scope="col">Плановая нагрузка</th>
-            <th scope="col">До готовности в среднем</th><th scope="col">Гарантийные</th><th scope="col">Начислено</th></tr></thead>
+            <th scope="col">До готовности в среднем</th><th scope="col">Гарантийные</th><th scope="col">По ремонтам до распределения</th></tr></thead>
           <tbody>{data.masters.map(row => <tr key={row.id}>
             <td data-label="Мастер"><strong>{row.name}</strong></td>
             <td data-label="Выдано">{number.format(row.issued)}</td>
             <td data-label="Плановая нагрузка">{number.format(row.planned_minutes)} мин.</td>
             <td data-label="До готовности в среднем">{row.ready_average.replace('.', ',')}</td>
             <td data-label="Гарантийные">{number.format(row.warranty)}</td>
-            <td data-label="Начислено"><strong>{money.format(Number(row.salary))}</strong></td>
+            <td data-label="По ремонтам до распределения"><strong>{money.format(Number(row.salary))}</strong></td>
           </tr>)}</tbody>
         </table>
       </div> : <p className="repair-analytics-empty">За выбранный период данных по мастерам нет.</p>}

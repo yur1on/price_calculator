@@ -51,7 +51,7 @@ class ExistingWorkflowMigrationTests(TestCase):
         from django.db import connection
         from crm.models import CRMClient, CRMDevice, CRMOrder, CRMEvent
         from tenancy.models import OrganizationRepairStatus, OrganizationRepairTransition
-        org = Organization.objects.get(slug="tehsfera")
+        org, _ = Organization.objects.get_or_create(slug="tehsfera", defaults={"name": "Техсфера"})
         OrganizationRepairTransition.objects.filter(organization=org).delete()
         OrganizationRepairStatus.objects.filter(organization=org).delete()
         owner = get_user_model().objects.create_superuser("legacy-workflow-owner", "owner@example.test", "test")

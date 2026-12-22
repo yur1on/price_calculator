@@ -99,6 +99,8 @@ def create_payroll_period(*, organization, user, member, start_date, end_date, c
     ).first()
     if existing is not None:
         return existing, False
+    if PayrollPeriod.objects.filter(organization=organization, status=PayrollPeriod.Status.OPEN).exists():
+        raise ValidationError("В мастерской уже есть открытый расчётный период. Закройте его перед созданием следующего.")
     if PayrollPeriod.objects.filter(organization=organization, start_date__lte=end_date,
                                     end_date__gte=start_date).exists():
         raise ValidationError("Расчётный период пересекается с существующим периодом.")
@@ -114,6 +116,9 @@ def close_tenant_payroll(*, organization, user, member, period_id):
     period = PayrollPeriod.objects.select_for_update().filter(pk=period_id, organization=organization).first()
     if period is None:
         raise Http404
+    if PayrollPeriod.objects.filter(organization=organization, status=PayrollPeriod.Status.OPEN,
+                                    start_date__lt=period.start_date).exclude(pk=period.pk).exists():
+        raise ValidationError("Сначала закройте более ранний открытый расчётный период.")
     from finance.models import DistributedExpense
     for expense in DistributedExpense.objects.filter(organization=organization):
         if (expense.category.organization_id != organization.pk
@@ -125,9 +130,27 @@ def close_tenant_payroll(*, organization, user, member, period_id):
     return close_payroll_period(period)
 
 
+def open_payroll_period_conflict(organization):
+    """Existing conflicting periods are retained for manual owner reconciliation."""
+    rows = list(PayrollPeriod.objects.filter(
+        organization=organization, status=PayrollPeriod.Status.OPEN,
+    ).order_by("start_date", "pk").values("id", "start_date", "end_date"))
+    return rows if len(rows) > 1 else []
+
+
+def require_unambiguous_payroll(organization):
+    rows = open_payroll_period_conflict(organization)
+    if rows:
+        dates = ", ".join(f"{row['start_date']:%d.%m.%Y}–{row['end_date']:%d.%m.%Y}" for row in rows)
+        raise ValidationError(
+            f"Несколько открытых расчётных периодов: {dates}. Итоговый долг и выплаты недоступны до сверки периодов."
+        )
+
+
 def payroll_debt(organization, employee):
     if employee.organization_id != organization.pk:
         raise Http404
+    require_unambiguous_payroll(organization)
     from finance.services import payroll_balance
     from finance.models import PayrollPeriod
     period = PayrollPeriod.objects.filter(
@@ -153,6 +176,7 @@ def next_salary_payment_date(employee, today=None):
 @transaction.atomic
 def pay_tenant_salary(*, organization, user, member, employee_id, amount, date, comment="", operation_key):
     require_finance(organization, user, member, FinancialPermissionGrant.Code.MANAGE_PAYROLL)
+    require_unambiguous_payroll(organization)
     employee = Employee.objects.select_for_update().filter(
         pk=employee_id, organization=organization, is_active=True, is_owner=False,
     ).first()

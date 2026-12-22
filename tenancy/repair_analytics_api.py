@@ -125,7 +125,7 @@ def analytics_export(request, slug):
     summary.append(["Выдано", data["issued_count"]])
     summary.append(["Средний чек", data["average_check"]])
     sheets = {
-        "Repairs": (["Дата", "Номер", "Описание", "Мастер", "Выручка", "Детали", "Зарплата", "Результат"],
+        "Repairs": (["Дата", "Номер", "Описание", "Мастер", "Выручка", "Детали", "Зарплата до распределения", "Результат"],
                     [[row.date, row.crm_order.number if hasattr(row, "crm_order") else "", row.description,
                       row.employee.name, row.revenue, row.part_cost, row.master_salary, row.workshop_profit]
                      for row in data["finance_repairs"]]),

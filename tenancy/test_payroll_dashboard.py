@@ -51,10 +51,62 @@ class PayrollDashboardTests(TestCase):
         self.assertEqual(Decimal(breakdown['before_expenses']) - Decimal(breakdown['expense_effect']) + Decimal(breakdown['adjustments']), Decimal(data['accrued']))
         self.assertEqual(Decimal(breakdown['payable']), max(payroll_debt(self.org, self.employee)[2], Decimal('0')))
         self.assertEqual(Decimal(breakdown['expense_effect']), Decimal('5.01'))
-        for field in ('revenue', 'parts_cost', 'salary_base', 'percent', 'salary_amount'):
+        for field in ('revenue', 'parts_cost', 'salary_base', 'percent'):
             self.assertEqual(Decimal(data['repairs']['items'][0][field]), preview['repairs'][0][field])
+        self.assertEqual(Decimal(data['repairs']['items'][0]['salary_amount']), preview['salary_amount'])
+        self.assertLess(Decimal(data['repairs']['items'][0]['salary_amount']), preview['repairs'][0]['salary_amount'])
         self.assertEqual(data['distributions'][0]['part_number'], 1)
         self.assertEqual(data['distributions'][0]['parts_count'], 2)
+
+    def test_master_open_period_detail_uses_net_repair_salary(self):
+        self.client.force_login(self.master)
+        data = self.get('repair_react_my_salary_period_api', period_pk=self.period.pk)
+        preview = payroll_preview(self.period, self.employee)
+        self.assertEqual(Decimal(data['accrued']), preview['salary_amount'])
+        self.assertEqual(Decimal(data['repairs']['items'][0]['salary_amount']), preview['salary_amount'])
+        self.assertLess(Decimal(data['repairs']['items'][0]['salary_amount']), preview['repairs'][0]['salary_amount'])
+
+    def test_2000_30_35_consistent_across_payroll_payment_and_master_apis(self):
+        from uuid import uuid4
+        from finance.models import RepairFinance
+        from tenancy.finance_services import pay_tenant_salary
+        from tenancy.models import OrganizationMember
+        repair = RepairFinance.objects.get(organization=self.org, employee=self.employee)
+        repair.revenue = Decimal('2000.00')
+        repair.part_cost = Decimal('0.00')
+        repair.master_percent = Decimal('35.00')
+        repair.save()
+        self.employee.default_percent = Decimal('35.00')
+        self.employee.save(update_fields=['default_percent'])
+        expense = DistributedExpense.objects.get(organization=self.org)
+        expense.total_cost = Decimal('30.00')
+        expense.periods_count = 1
+        expense.save()
+        preview = payroll_preview(self.period, self.employee)
+        self.assertEqual(preview['salary_amount'], Decimal('689.50'))
+        listing = self.detail()
+        self.assertEqual(Decimal(listing['summary']['accrued']), Decimal('689.50'))
+        employee_api = self.get('repair_react_payroll_employee_api', period_pk=self.period.pk, employee_pk=self.employee.pk)
+        self.assertEqual(Decimal(employee_api['repairs']['items'][0]['salary_amount']), Decimal('689.50'))
+        options = self.get('repair_react_payroll_payment_options_api')
+        employee_option = next(row for row in options['employees'] if row['id'] == self.employee.pk)
+        self.assertEqual(Decimal(employee_option['debt']), Decimal('689.50'))
+        self.client.force_login(self.master)
+        personal = self.get('repair_react_my_salary_api')
+        self.assertEqual(Decimal(personal['period_accrued']), Decimal('700.00'))
+        self.assertEqual(Decimal(personal['current_debt']), Decimal('689.50'))
+        personal_period = self.get('repair_react_my_salary_period_api', period_pk=self.period.pk)
+        self.assertEqual(Decimal(personal_period['accrued']), Decimal('689.50'))
+        self.assertEqual(Decimal(personal_period['repairs']['items'][0]['salary_amount']), Decimal('689.50'))
+        self.client.force_login(self.owner)
+        member = OrganizationMember.objects.get(organization=self.org, user=self.owner)
+        close_tenant_payroll(organization=self.org, user=self.owner, member=member, period_id=self.period.pk)
+        closed = self.get('repair_react_payroll_employee_api', period_pk=self.period.pk, employee_pk=self.employee.pk)
+        self.assertEqual(Decimal(closed['accrued']), Decimal('689.50'))
+        pay_tenant_salary(organization=self.org, user=self.owner, member=member, employee_id=self.employee.pk,
+                          amount=Decimal('200.00'), date=self.date, operation_key=uuid4())
+        after = self.get('repair_react_payroll_employee_api', period_pk=self.period.pk, employee_pk=self.employee.pk)
+        self.assertEqual(Decimal(after['current_debt']), Decimal('489.50'))
 
     def test_closed_period_uses_immutable_snapshots_and_current_advances(self):
         from tenancy.models import OrganizationMember

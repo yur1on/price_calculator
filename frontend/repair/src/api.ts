@@ -51,7 +51,7 @@ export type RepairFinanceOverview = {
 
 export type PayrollPagination = {page: number; total: number; total_pages: number; has_next: boolean; has_previous: boolean}
 export type PayrollPeriod = {id: number; start_date: string; end_date: string; status: 'open' | 'closed'; status_label: string; calculated_at: string | null; comment: string}
-export type PayrollPeriodList = {periods: Array<PayrollPeriod & {employee_count: number; accrued: string; paid_in_dates: string; date_difference: string}>; status: string; pagination: PayrollPagination; can_manage: boolean; can_pay: boolean; can_adjust?: boolean}
+export type PayrollPeriodList = {periods: Array<PayrollPeriod & {employee_count: number; accrued: string; paid_in_dates: string; date_difference: string}>; status: string; pagination: PayrollPagination; can_manage: boolean; can_pay: boolean; can_adjust?: boolean; conflicting_open_periods?: Array<{id: number; start_date: string; end_date: string}>; confirmed_accrued?: string; actual_paid?: string}
 export type PayrollPeriodDetail = {payment_history: {items: Array<{id: number; employee: string; date: string; comment: string; amount: string}>; pagination: PayrollPagination}; corrections: Array<{id: number; employee: string; date: string; order: string; reason: string; amount: string}>; summary: {accrued: string; paid: string; debt: string; advance: string; distributed: string; adjustments: string}; period: PayrollPeriod; query: string; payment_note: string; employees: Array<{id: number; name: string; repairs_count: number; accrued: string; distributed_costs: string; paid_in_dates: string; current_debt: string; settlement?: SalarySettlement; next_payment_date: string | null}>; pagination: PayrollPagination}
 export type PayrollEmployeeDetail = {breakdown: {before_expenses: string; expense_effect: string; margin: string; percent: string; adjustments: string; paid_in_period: string; payable: string; advance: string}; corrections: Array<{id: number; date: string; order: string; reason: string; amount: string}>; period: PayrollPeriod; employee: {id: number; name: string}; accrued: string; distributed_costs: string; total_accrued: string; total_paid: string; current_debt: string; settlement?: SalarySettlement; distributions: Array<{name: string; amount: string; part_number: number; parts_count: number}>; repairs: {items: Array<{date: string; description: string; revenue: string; parts_cost: string; salary_base: string; percent: string; salary_amount: string}>; pagination: PayrollPagination}; payments: {items: Array<{date: string; amount: string; comment: string}>; pagination: PayrollPagination}; payment_history: {items: Array<{id: number; date: string; amount: string; comment: string}>; pagination: PayrollPagination}; payment_note: string}
 export type PayrollPaymentOptions = {token: string; today: string; employees: Array<{id: number; name: string; debt: string; settlement?: SalarySettlement}>}
@@ -206,7 +206,7 @@ export type RepairOrderDetail = {
     work_add: {can_add: boolean; blocked_reason: string | null; url: string; token: string | null; templates: Array<{id: number; name: string; default_price: string}>}
     work_log: {can_view: boolean; can_add: boolean; url: string | null}
     status: {can_change: boolean; allowed: Array<{value: string; label: string; workflow_status_id?: string}>; completion: {unfinished_tasks: string[]; warnings: string[]; has_work: boolean; has_final_price: boolean; saved_result: string; can_direct: boolean; blocked_reason: string}; url: string}
-    assignment: {can_change: boolean; current_member_id: number | null; options: Array<{member_id: number; label: string; employee_id: number | null}>; url: string}
+    assignment: {can_change: boolean; current_employee_id: number | null; options: Array<{label: string; employee_id: number}>; url: string}
   }
   annulled?: boolean; annul_url?: string | null; django_url: string | null
 }
@@ -435,6 +435,10 @@ async function getJson<T>(url: string, signal: AbortSignal, notFound = 'Маст
   if (response.redirected || response.status === 401) throw new Error('Сессия завершилась. Войдите в аккаунт повторно.')
   if (response.status === 403) throw new Error('У вас нет доступа к данным этой мастерской.')
   if (response.status === 404) throw new Error(notFound)
+  if (response.status === 409) {
+    const detail = await response.json().catch(() => null) as {error?: string} | null
+    throw new Error(detail?.error || 'Расчёт требует сверки периодов.')
+  }
   if (response.status === 400) {
     const detail = await response.json().catch(() => null) as {error?: string} | null
     throw new Error(detail?.error || 'Проверьте параметры поиска.')
@@ -798,7 +802,7 @@ export async function createIntakeOrder(url: string, fields: Record<string, stri
   return response.json() as Promise<IntakeOrderResult>
 }
 
-export async function postOrderAction(url: string, field: 'status' | 'member_id', value: string, csrfToken: string, extra: Record<string, string> = {}): Promise<{changed: boolean}> {
+export async function postOrderAction(url: string, field: 'status' | 'employee_id', value: string, csrfToken: string, extra: Record<string, string> = {}): Promise<{changed: boolean}> {
   let response: Response
   try {
     response = await fetch(url, {

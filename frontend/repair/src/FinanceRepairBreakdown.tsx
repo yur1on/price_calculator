@@ -29,10 +29,10 @@ export default function FinanceRepairBreakdown({data, onPage}: {
   const {summary} = data
   return <section className="repair-panel repair-finance-operations finance-repairs" aria-labelledby="finance-repairs-title">
     <div className="repair-section-head"><h2 id="finance-repairs-title"><span className="finance-metric-icon"><Wrench size={17} aria-hidden="true"/></span> Выручка по ремонтам</h2></div>
-    <p className="repair-supplier-note">Из выручки по заказу вычитаются себестоимость деталей и начисление мастеру. Общие расходы мастерской учтены в чистой прибыли за период.</p>
+    <p className="repair-supplier-note">Из выручки по заказу вычитаются детали и расчётная зарплата до распределяемых расходов. Итоговое начисление мастеру смотрите в разделе «Зарплаты». Общие расходы мастерской учтены в чистой прибыли за период.</p>
     {items.length > 0 ? <div className="repair-table-wrap">
       <table className="repair-data-table finance-repairs-table" aria-labelledby="finance-repairs-title">
-        <thead><tr><th scope="col">Ремонт</th><th scope="col">Выручка</th><th scope="col">Себестоимость деталей</th><th scope="col">Начислено мастеру</th><th scope="col">Осталось с ремонта</th></tr></thead>
+        <thead><tr><th scope="col">Ремонт</th><th scope="col">Выручка</th><th scope="col">Себестоимость деталей</th><th scope="col">До распределения</th><th scope="col">Осталось с ремонта</th></tr></thead>
         <tbody>{items.map(row => <tr key={row.id}>
           <td className="finance-repair-order">
             {row.order_url ? <a href={row.order_url}>{row.description}</a> : <strong>{row.description}</strong>}
@@ -43,14 +43,14 @@ export default function FinanceRepairBreakdown({data, onPage}: {
             {row.paid !== null && row.paid !== row.revenue && <small>Оплачено {money(row.paid)}</small>}
           </div></td>
           <td data-label="Себестоимость деталей" className="finance-repair-cost"><strong>{money(row.part_cost)}</strong></td>
-          <td data-label="Начислено мастеру" className="finance-repair-salary"><strong>{money(row.master_salary)}</strong></td>
+          <td data-label="До распределения" className="finance-repair-salary"><strong>{money(row.master_salary)}</strong></td>
           <td data-label="Осталось с ремонта"><strong className={Number(row.workshop_profit) < 0 ? 'finance-repair-net finance-repair-loss' : 'finance-repair-net finance-repair-profit'}>{money(row.workshop_profit)}</strong></td>
         </tr>)}</tbody>
         <tfoot><tr>
           <td>Итого за период</td>
           <td data-label="Выручка">{money(summary.revenue)}</td>
           <td data-label="Себестоимость деталей">{money(summary.parts)}</td>
-          <td data-label="Начислено мастерам">{money(summary.salary)}</td>
+          <td data-label="До распределения">{money(summary.salary)}</td>
           <td data-label="Осталось с ремонтов">{money(summary.repair_profit)}</td>
         </tr></tfoot>
       </table>

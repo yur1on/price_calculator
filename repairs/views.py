@@ -911,7 +911,7 @@ def book(request, brand_slug: str, model_slug: str, repair_slug: str):
             # повторная проверка в транзакции — защита от гонок
             with transaction.atomic():
                 lock_day(slot_local_date)
-                if not slot_is_available(
+                if slot_dt <= timezone.now() or not slot_is_available(
                     slot_dt, duration_min, service_duration_minutes=duration_min
                 ):
                     messages.error(request, "К сожалению, этот слот только что заняли. Выберите другое время.")
@@ -932,6 +932,7 @@ def book(request, brand_slug: str, model_slug: str, repair_slug: str):
                                     brand_slug=brand.slug, model_slug=model.slug, repair_slug=repair_type.slug)
 
                 app = Appointment(
+                    source=Appointment.Source.ONLINE,
                     phone_model=model,
                     repair_type=repair_type,
                     start=slot_dt,

@@ -22,7 +22,7 @@ from finance.models import Employee, PayrollCalculation, PayrollPeriod, SalaryPa
 from finance.services import payroll_preview
 from .finance_services import (close_tenant_payroll, create_payroll_period,
                                next_salary_payment_date, pay_tenant_salary,
-                               payroll_debt, require_finance)
+                               payroll_debt, require_finance, open_payroll_period_conflict)
 from .models import (FinancialPermissionGrant, Organization,
                      RepairPayrollPeriodCreationOperation)
 from .models import OrganizationMember
@@ -318,8 +318,19 @@ def periods(request, slug):
     else:
         can_pay = True
         can_manage = payroll_creation_available()
+    conflicts = open_payroll_period_conflict(request.organization)
+    if conflicts:
+        can_pay = False
+    from finance.models import PayrollCalculation
+    confirmed_accrued = PayrollCalculation.objects.filter(
+        period__organization=request.organization, period__status=PayrollPeriod.Status.CLOSED,
+    ).aggregate(v=Sum("salary_amount"))["v"] or Decimal("0")
+    actual_paid = SalaryPayment.objects.filter(organization=request.organization).aggregate(v=Sum("amount"))["v"] or Decimal("0")
     return JsonResponse({"periods": items, "status": status, "pagination": _pagination(page),
                          "can_manage": can_manage, "can_pay": can_pay,
+                         "conflicting_open_periods": [{"id": row["id"], "start_date": row["start_date"].isoformat(),
+                             "end_date": row["end_date"].isoformat()} for row in conflicts],
+                         "confirmed_accrued": str(money(confirmed_accrued)), "actual_paid": str(money(actual_paid)),
                          "can_adjust": request.tenant.member.role == OrganizationMember.Role.OWNER})
 
 
@@ -412,10 +423,11 @@ def employee_detail(request, slug, period_pk, employee_pk):
         distributions = [{"name": row["expense"].name, "amount": str(row["amount"]),
                           "part_number": row["part_number"], "parts_count": row["parts_count"]}
                          for row in preview["distributions"]]
-        repair_rows = [{"date": row["repair_date"].isoformat(),
-                        "description": row["description"],
-                        "revenue": str(row["revenue"]), "parts_cost": str(row["parts_cost"]), "salary_base": str(row["salary_base"]), "percent": str(row["percent"]),
-                        "salary_amount": str(row["salary_amount"])} for row in preview["repairs"]]
+        from finance.services import preview_repair_breakdown
+        repair_rows = [{"date": row.repair_date.isoformat(),
+                        "description": row.description,
+                        "revenue": str(row.revenue), "parts_cost": str(row.parts_cost), "salary_base": str(row.salary_base), "percent": str(row.percent),
+                        "salary_amount": str(row.final_salary_amount)} for row in preview_repair_breakdown(preview)]
     repair_page, error = _page(request, "repairs_page", repair_rows, 10)
     if error is not None:
         return error

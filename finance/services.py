@@ -328,9 +328,12 @@ def payroll_preview(period, employee):
     ).prefetch_related("employees"):
         if expense.used_periods >= expense.periods_count or expense.remaining_amount <= 0:
             continue
-        employee_count = max(expense.employees.count(), 1)
+        employee_ids = sorted(expense.employees.values_list("pk", flat=True))
+        employee_count = max(len(employee_ids), 1)
         period_total = expense.remaining_amount if expense.used_periods == expense.periods_count - 1 else min(expense.per_period_amount, expense.remaining_amount)
-        amount = money(period_total / employee_count)
+        cents, remainder = divmod(int(money(period_total) * 100), employee_count)
+        position = employee_ids.index(employee.pk)
+        amount = money(Decimal(cents + (position < remainder)) / Decimal("100"))
         part_number = expense.used_periods + 1
         accounted_after = money(expense.distributed_amount + period_total)
         distributions.append({
@@ -370,12 +373,16 @@ def _proportional_snapshot_amounts(total, rows, weight_key):
         return [ZERO for _ in rows]
 
     amounts, assigned = [], ZERO
+    last_positive = max(index for index, weight in enumerate(weights) if weight > ZERO)
     for index, weight in enumerate(weights):
-        if index == len(rows) - 1:
-            amount = money(total - assigned)
+        remaining = money(total - assigned)
+        if weight == ZERO:
+            amount = ZERO
+        elif index == last_positive:
+            amount = remaining
         else:
-            amount = money(total * weight / total_weight)
-            assigned += amount
+            amount = min(money(total * weight / total_weight), remaining)
+        assigned += amount
         amounts.append(amount)
     return amounts
 
@@ -406,6 +413,11 @@ def _closed_snapshot_rows(data):
         )
         for row, expense_share, final_amount in zip(rows, expense_shares, final_amounts)
     ]
+
+
+def preview_repair_breakdown(preview):
+    """Use the same expense and correction allocation as immutable close snapshots."""
+    return _closed_snapshot_rows(preview)
 
 
 @transaction.atomic

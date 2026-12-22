@@ -20,7 +20,10 @@ const date = (value: string) => new Date(`${value}T12:00:00`).toLocaleDateString
 
 async function getJson<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, {credentials: 'same-origin', signal, headers: {'Accept': 'application/json'}})
-  if (!response.ok) throw new Error(response.status === 403 ? 'Доступ к зарплате запрещён.' : 'Не удалось загрузить данные зарплаты.')
+  if (!response.ok) {
+    const detail = await response.json().catch(() => null) as {error?: string} | null
+    throw new Error(detail?.error || (response.status === 403 ? 'Доступ к зарплате запрещён.' : 'Не удалось загрузить данные зарплаты.'))
+  }
   return response.json() as Promise<T>
 }
 
@@ -68,12 +71,12 @@ export default function MySalaryPage({apiUrl}: {apiUrl: string}) {
     {!summary && !error && <section className="repair-panel" role="status">Загружаем зарплату…</section>}
     {summary && <>
       <PageHelp topic="my-salary">
-        <p><strong>Начислено за текущий месяц</strong> — сколько вы заработали на ремонтах, выданных в этом месяце. <strong>Выплачено за текущий месяц</strong> — сколько вам выплатили за это время, в том числе за прошлые периоды.</p>
+        <p><strong>По ремонтам до распределения</strong> — сумма по выданным ремонтам без учёта распределяемых расходов. Итоговое начисление показано в расчётном периоде. <strong>Выплачено за текущий месяц</strong> — сколько вам выплатили за это время, в том числе за прошлые периоды.</p>
         <p><strong>Текущий долг за всё время</strong> — сколько мастерской осталось вам выплатить с учётом всех начислений и выплат.</p>
         <p>Например, если на начало месяца долга не было, а за месяц вам начислили 300 BYN и выплатили 200 BYN, осталось получить <strong>100 BYN</strong>.</p>
       </PageHelp>
       <div className="repair-payroll-metrics" aria-label="Показатели моей зарплаты">
-        <div><small>Начислено за текущий месяц</small><strong>{money(summary.period_accrued)}</strong></div>
+        <div><small>По ремонтам до распределения</small><strong>{money(summary.period_accrued)}</strong></div>
         <div><small>Выплачено за текущий месяц</small><strong>{money(summary.period_paid)}</strong></div>
         <div><small>{summary.settlement?.label || "Текущий баланс"}</small><strong>{money(summary.settlement?.amount || summary.current_debt)}</strong></div>
       </div>

@@ -18,7 +18,7 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from crm.models import CRMCustomerPayment, CRMDocumentSettings, CRMEvent, CRMOrder, CRMOrderPartUsage, CRMWorkItem, CRMWorkTemplate
-from finance.models import Supplier
+from finance.models import Supplier, Employee, PayrollRepairSnapshot, RepairFinance
 from .models import FinancialPermissionGrant, Organization, OrganizationMember, OrganizationRepairStatus, RepairTask, RepairWorkAgreement, RepairWorkLog
 from .branding_views import workshop_logo_url
 from .order_services import decorate_order, orders_visible_to_member, order_visible_to_member
@@ -510,24 +510,21 @@ def order_detail(request, slug, pk):
     document_settings = CRMDocumentSettings.for_organization(request.organization)
     document_contacts = effective_document_contacts(document_settings, request.organization) if document_settings else {}
     documents_configured = bool(document_settings) or request.organization.slug == "tehsfera"
-    can_assign = member.role == OrganizationMember.Role.OWNER and not CRMOrder.objects.filter(
-        pk=pk, organization=request.organization,
-    ).filter(Q(finance_repair__isnull=False) | Q(status=CRMOrder.Status.ISSUED)).exists() and not CRMOrderPartUsage.objects.filter(
-        order_id=pk, order__organization=request.organization,
-    ).exists()
-    candidates = OrganizationMember.objects.filter(
-        organization=request.organization, status=OrganizationMember.Status.APPROVED,
-        role__in=(OrganizationMember.Role.OWNER, OrganizationMember.Role.MASTER), user__is_active=True,
-        must_change_password=False,
-    ).filter(
-        Q(role=OrganizationMember.Role.OWNER, employee__isnull=True)
-        | (Q(employee__organization=request.organization, employee__is_active=True) & (Q(employee__user__isnull=True) | Q(employee__user_id=F("user_id"))))
-    ).select_related("employee", "user").order_by("role", "user__email") if can_assign else ()
-    assignment_options = [{
-        "member_id": row.pk,
-        "label": f"Владелец — {row.user.get_full_name() or row.user.email}" if row.role == OrganizationMember.Role.OWNER else row.employee.name,
-        "employee_id": row.employee_id,
-    } for row in candidates]
+    can_assign = member.role in (OrganizationMember.Role.OWNER, OrganizationMember.Role.ADMIN, OrganizationMember.Role.MASTER) and order["status"] not in (CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED) and not (
+        PayrollRepairSnapshot.objects.filter(repair_id__in=RepairFinance.objects.filter(
+            Q(pk__in=CRMOrder.objects.filter(pk=pk, organization=request.organization).values("finance_repair_id"))
+            | Q(crm_part_usages__order_id=pk), organization=request.organization,
+        ).values("pk")).exists()
+    )
+    assignment_options = [{"employee_id": row.pk, "label": row.name} for row in Employee.objects.filter(
+        organization=request.organization, is_active=True,
+    ).filter(Q(user__isnull=True) | Q(
+        user__organization_memberships__organization=request.organization,
+        user__organization_memberships__employee_id=F("pk"),
+        user__organization_memberships__status=OrganizationMember.Status.APPROVED,
+        user__organization_memberships__role__in=(OrganizationMember.Role.MASTER, OrganizationMember.Role.OWNER),
+        user__is_active=True,
+    )).distinct().order_by("name", "pk")] if can_assign else []
     def local_iso(value):
         return timezone.localtime(value, zone).isoformat() if value else None
     summary = payment_summary(
@@ -700,7 +697,7 @@ def order_detail(request, slug, pk):
                                       "blocked_reason": completion_state["blocked_reason"]},
                        "url": reverse("tenant_crm:repair_react_order_status_api", kwargs={"slug": slug, "pk": pk})},
             "assignment": {"can_change": can_assign, "options": assignment_options,
-                           "current_member_id": next((item["member_id"] for item in assignment_options if order["employee_id"] is not None and item["employee_id"] == order["employee_id"]), None),
+                           "current_employee_id": order["employee_id"],
                            "url": reverse("tenant_crm:repair_react_order_assign_api", kwargs={"slug": slug, "pk": pk})},
         },
         "annulled": annulled,
@@ -855,7 +852,8 @@ def order_assign(request, slug, pk):
     try:
         _, changed = assign_master(
             organization=request.organization, actor=request.user,
-            order_id=pk, member_id=request.POST.get("member_id", ""),
+            order_id=pk, member_id=request.POST.get("member_id"),
+            employee_id=request.POST.get("employee_id"),
         )
     except ValidationError as exc:
         return JsonResponse({"error": exc.messages[0]}, status=400)

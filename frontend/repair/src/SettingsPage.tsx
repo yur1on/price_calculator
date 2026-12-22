@@ -6,8 +6,10 @@ import DocumentSettingsTab from './DocumentSettingsTab'
 import DeviceCatalogTab from './DeviceCatalogTab'
 import RepairStatusesTab from './RepairStatusesTab'
 import ClientTransferTab from './ClientTransferTab'
+import BookingSettingsTab from './BookingSettingsTab'
 
 const settingsTabs = [
+  {id: 'booking', title: 'Онлайн-запись', Icon: Globe2},
   {id: 'main', title: 'Основные данные', Icon: Building2},
   {id: 'documents', title: 'Документы и гарантия', Icon: FileText},
   {id: 'catalog', title: 'Устройства и модели', Icon: MonitorSmartphone},
@@ -39,6 +41,7 @@ export default function SettingsPage({apiUrl, csrfToken, canTransferClients, onL
   const [policy, setPolicy] = useState(false)
   const [tab, setTab] = useState<SettingsTab>('main')
   const [logoDirty, setLogoDirty] = useState(false)
+  const [bookingDirty,setBookingDirty]=useState(false)
   const [warningDirty, setWarningDirty] = useState(false)
   const [documentDirty, setDocumentDirty] = useState(false)
   const [catalogDirty, setCatalogDirty] = useState(false)
@@ -56,9 +59,9 @@ export default function SettingsPage({apiUrl, csrfToken, canTransferClients, onL
     return () => controller.abort()
   }, [apiUrl])
   useEffect(() => {
-    const onUnload = (event: BeforeUnloadEvent) => {if (dirty || policyDirty || systemDirty || documentDirty || catalogDirty || statusesDirty || logoDirty || warningDirty) {event.preventDefault(); event.returnValue = ''}}
+    const onUnload = (event: BeforeUnloadEvent) => {if (dirty || policyDirty || systemDirty || documentDirty || catalogDirty || statusesDirty || logoDirty || warningDirty || bookingDirty) {event.preventDefault(); event.returnValue = ''}}
     const onLink = (event: MouseEvent) => {
-      if (!(dirty || policyDirty || systemDirty || documentDirty || catalogDirty || statusesDirty || logoDirty || warningDirty) || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+      if (!(dirty || policyDirty || systemDirty || documentDirty || catalogDirty || statusesDirty || logoDirty || warningDirty || bookingDirty) || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
       const anchor = (event.target as Element | null)?.closest<HTMLAnchorElement>('a[href]')
       if (anchor && anchor.href !== window.location.href && !window.confirm('Закрыть настройки? Несохранённые изменения будут потеряны.')) {
         event.preventDefault(); event.stopPropagation()
@@ -67,15 +70,15 @@ export default function SettingsPage({apiUrl, csrfToken, canTransferClients, onL
     window.addEventListener('beforeunload', onUnload)
     document.addEventListener('click', onLink, true)
     return () => {window.removeEventListener('beforeunload', onUnload); document.removeEventListener('click', onLink, true)}
-  }, [dirty, policyDirty, systemDirty, documentDirty, catalogDirty, statusesDirty, logoDirty, warningDirty])
+  }, [dirty, policyDirty, systemDirty, documentDirty, catalogDirty, statusesDirty, logoDirty, warningDirty, bookingDirty])
 
   function switchTab(next: SettingsTab) {
     if (next === tab) return
-    if ((dirty || policyDirty || systemDirty || documentDirty || catalogDirty || statusesDirty || logoDirty || warningDirty) && !window.confirm('Несохранённые изменения будут потеряны. Продолжить?')) return
+    if ((dirty || policyDirty || systemDirty || documentDirty || catalogDirty || statusesDirty || logoDirty || warningDirty || bookingDirty) && !window.confirm('Несохранённые изменения будут потеряны. Продолжить?')) return
     if (dirty && original) setFields(editable(original))
     if (policyDirty && original) setPolicy(original.repair_tasks_enabled)
     if (systemDirty && original) setSystemEnabled(original.new_repair_enabled)
-    setLogoDirty(false); setWarningDirty(false)
+    setLogoDirty(false); setWarningDirty(false); setBookingDirty(false)
     setTab(next)
   }
 
@@ -139,7 +142,7 @@ export default function SettingsPage({apiUrl, csrfToken, canTransferClients, onL
         </button>)}
     </div>
     <div className="repair-settings-content" id="repair-settings-content" role="tabpanel" aria-labelledby={`repair-settings-tab-${tab}`}>
-    {tab === 'documents' ? <DocumentSettingsTab apiUrl={`${apiUrl}documents/`} csrfToken={csrfToken} onDirty={setDocumentDirty}/> :
+    {tab === 'booking' ? <BookingSettingsTab url={`${apiUrl}booking/`} csrfToken={csrfToken} onDirty={setBookingDirty}/> : tab === 'documents' ? <DocumentSettingsTab apiUrl={`${apiUrl}documents/`} csrfToken={csrfToken} onDirty={setDocumentDirty}/> :
     tab === 'catalog' ? <DeviceCatalogTab apiUrl={`${apiUrl}catalog/`} csrfToken={csrfToken} onDirty={setCatalogDirty}/> :
     tab === 'warnings' ? <WarningSettings apiUrl={`${apiUrl}warnings/`} csrfToken={csrfToken} onDirty={setWarningDirty}/> :
     tab === 'statuses' ? <RepairStatusesTab apiUrl={apiUrl.replace(/settings\/$/, 'statuses/')} csrfToken={csrfToken} onDirty={setStatusesDirty}/> :

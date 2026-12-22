@@ -244,7 +244,19 @@ class TimeOff(models.Model):
         return f"{self.technician} вне графика {self.start}–{self.end} ({self.reason})"
 
 
+class OnlineBookingSettings(models.Model):
+    """Database override of the existing REPAIRS_MAX_PARALLEL_APPOINTMENTS setting."""
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    repairs_max_parallel_appointments = models.PositiveSmallIntegerField(null=True, blank=True)
+    include_internal = models.BooleanField(default=False)
+
+
 class Appointment(models.Model):
+    class Source(models.TextChoices):
+        ONLINE = "ONLINE", "Публичный сайт"
+        MANUAL = "MANUAL", "Сотрудник мастерской"
+    source = models.CharField(max_length=6, choices=Source.choices, default=Source.MANUAL, db_index=True)
+
     organization = models.ForeignKey("tenancy.Organization", on_delete=models.PROTECT, null=True, blank=True)
     COMBO_DISCOUNT_PER_EXTRA_REPAIR = Decimal("30.00")
     STATUS_CHOICES = [

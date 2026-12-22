@@ -100,6 +100,19 @@ class PlanningTests(TestCase):
         foreign=Appointment.objects.get(pk=self.booking.pk);foreign.pk=None;foreign.organization=self.other;foreign.save()
         self.assertEqual(self.client.post(self.url('appointment_no_show',pk=foreign.pk)).status_code,404)
 
+    def test_online_policy_settings_are_owner_only_and_validate_limit(self):
+        url=self.route('repair_react_booking_settings')
+        response=self.client.get(url)
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertFalse(response.json()['include_internal'])
+        self.assertEqual(self.client.post(url,{'repairs_max_parallel_appointments':'0'}).status_code,400)
+        response=self.client.post(url,{'repairs_max_parallel_appointments':'3','include_internal':'on'})
+        self.assertEqual(response.status_code,200,response.content)
+        self.assertEqual(response.json(),{'repairs_max_parallel_appointments':3,'include_internal':True})
+        self.client.force_login(self.master)
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.assertEqual(self.client.post(url,{'repairs_max_parallel_appointments':'9'}).status_code,403)
+
     def test_sidebar_badges_match_forecast_and_only_count_pending_current_bookings(self):
         start=timezone.now()+timedelta(days=1)
         row=Appointment.objects.get(pk=self.booking.pk);row.pk=None;row.start=start;row.end=start+timedelta(hours=2);row.save()

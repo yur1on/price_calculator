@@ -2,10 +2,10 @@ from datetime import datetime, time, timedelta
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Sum
+from django.db.models import Sum, Q
 from django.utils import timezone
 
-from .models import Appointment, BookingBlock, TimeOff, WorkingHour, WorkshopDayCapacity
+from .models import OnlineBookingSettings, Appointment, BookingBlock, TimeOff, WorkingHour, WorkshopDayCapacity
 
 RESERVING_STATUSES = ("new", "confirmed")
 ACTIVE_ORDER_STATUSES = ("accepted", "diagnostic", "repair")
@@ -64,6 +64,9 @@ class CapacitySnapshot:
     """Request-local data only. Never reuse across booking transactions."""
 
     def __init__(self, start, end, *, overlap_until=None):
+        policy = OnlineBookingSettings.objects.filter(pk=1).first()
+        self.parallel_limit = (policy.repairs_max_parallel_appointments if policy and policy.repairs_max_parallel_appointments is not None else settings.REPAIRS_MAX_PARALLEL_APPOINTMENTS)
+        self.include_internal = bool(policy and policy.include_internal)
         self.working_hours = list(WorkingHour.objects.all())
         self.weekdays = {row.weekday for row in self.working_hours}
         self.capacities = {row.date: row for row in WorkshopDayCapacity.objects.filter(date__range=(start, end))}
@@ -86,9 +89,12 @@ class CapacitySnapshot:
         # Recover their actual occupied interval from the snapshotted items in
         # one query; converted bookings still occupy time as before.
         intervals = Appointment.objects.filter(
-            status__in=RESERVING_STATUSES,
             start__gte=lower - timedelta(days=1), start__lt=upper,
-        ).annotate(item_minutes=Sum("items__duration_min")).values_list(
+        ).filter(Q(status__in=RESERVING_STATUSES) | Q(status="done", crm_order__isnull=False)
+        ).exclude(crm_order__status="canceled").filter(crm_order__annulment__isnull=True)
+        if not self.include_internal:
+            intervals = intervals.filter(source=Appointment.Source.ONLINE)
+        intervals = intervals.annotate(item_minutes=Sum("items__duration_min")).values_list(
             "start", "end", "item_minutes", "technician_id"
         )
         self.overlaps = [
@@ -96,6 +102,13 @@ class CapacitySnapshot:
             for start_at, end_at, item_minutes, technician_id in intervals
             if max(end_at, start_at + timedelta(minutes=item_minutes or 0)) > lower
         ]
+        if self.include_internal:
+            from crm.models import CRMOrder
+            for row in CRMOrder.objects.filter(status__in=ACTIVE_ORDER_STATUSES, source_appointment__isnull=True,
+                    annulment__isnull=True, accepted_at__lt=upper).values("accepted_at", "estimated_work_minutes_snapshot"):
+                finish = row["accepted_at"] + timedelta(minutes=row["estimated_work_minutes_snapshot"] or 0)
+                if finish > lower:
+                    self.overlaps.append((row["accepted_at"], finish, None))
         self.time_off = list(TimeOff.objects.filter(
             start__lt=upper, end__gt=lower,
         ).values_list("start", "end", "technician_id"))
@@ -126,8 +139,7 @@ class CapacitySnapshot:
     ):
         day = timezone.localtime(slot_start).date()
         projected = self.projection.get(day)
-        if (not projected or projected["closed"] or day.weekday() not in self.weekdays
-                or workload_minutes > projected["available"]):
+        if (not projected or projected["closed"] or day.weekday() not in self.weekdays):
             return False
         local_start = timezone.localtime(slot_start)
         effective_service_duration = (
@@ -144,19 +156,23 @@ class CapacitySnapshot:
         if any(b.start_time < local_end.time() and b.end_time > local_start.time()
                for b in self.blocks.get(day, ())):
             return False
-        overlapping = [
-            technician_id for start, end, technician_id in self.overlaps
-            if start < slot_end and end > slot_start
-        ]
-        unavailable_masters = {
-            technician_id for start, end, technician_id in self.time_off
-            if start < slot_end and end > slot_start
-        }
-        unavailable_masters.update(technician_id for technician_id in overlapping if technician_id is not None)
-        # Unassigned online bookings reserve anonymous seats; assigned bookings
-        # and absences of the same master consume only one seat together.
-        occupied_seats = len(unavailable_masters) + overlapping.count(None)
-        return occupied_seats < settings.REPAIRS_MAX_PARALLEL_APPOINTMENTS
+        intervals = [(start, end, technician) for start, end, technician in self.overlaps
+                     if start < slot_end and end > slot_start]
+        # Half-open intervals: departures at a boundary free their channel first.
+        points = {slot_start, slot_end}
+        for start, end, _ in intervals:
+            points.update((max(start, slot_start), min(end, slot_end)))
+        for start, end, _ in self.time_off:
+            if start < slot_end and end > slot_start:
+                points.update((max(start, slot_start), min(end, slot_end)))
+        for point in sorted(points)[:-1]:
+            occupied = sum(start <= point < end for start, end, _ in intervals)
+            assigned = {technician for start,end,technician in intervals if start <= point < end and technician is not None}
+            absent = {technician for start, end, technician in self.time_off if start <= point < end}
+            if occupied + len(absent - assigned) >= self.parallel_limit:
+                return False
+        return True
+
 
 
 def project_load(start_date, days, *, snapshot=None):

@@ -43,6 +43,9 @@ def change_period(*, organization, user, member, pk, start, end, expected_start,
     if (period.start_date, period.end_date) != (expected_start, expected_end):
         raise ValidationError("Период уже изменён. Обновите карточку.")
     if start > end: raise ValidationError("Дата окончания должна быть не раньше начала.")
+    if close and any(other.pk != period.pk and other.status == PayrollPeriod.Status.OPEN
+                     and other.start_date < period.start_date for other in periods):
+        raise ValidationError("Сначала закройте более ранний открытый расчётный период.")
     if close and (end > timezone.localdate() or end > period.end_date or start != period.start_date):
         raise ValidationError("Фактическое окончание должно быть между началом периода и сегодняшней/плановой датой окончания.")
     for other in periods:

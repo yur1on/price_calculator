@@ -105,8 +105,9 @@ def period_detail(request, slug, period_pk):
             preview = payroll_preview(period, employee)
         except ValidationError:
             return JsonResponse({"error": "Данные периода требуют сверки."}, status=409)
-        rows = [{"date": row["repair_date"].isoformat(), "description": row["description"],
-                 "salary_amount": str(row["salary_amount"])} for row in preview["repairs"]]
+        from finance.services import preview_repair_breakdown
+        rows = [{"date": row.repair_date.isoformat(), "description": row.description,
+                 "salary_amount": str(row.final_salary_amount)} for row in preview_repair_breakdown(preview)]
         amount = preview["salary_amount"]
         source = "preview"
     page, error = _page(request, "repairs_page", rows, 10)

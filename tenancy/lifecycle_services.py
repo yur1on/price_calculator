@@ -264,7 +264,7 @@ def history_for_member(organization, user, member, pk):
     ).values("user_id")
     return CRMEvent.objects.filter(
         order_id=pk, order__organization=organization,
-        event_type__in=(CRMEvent.Type.STATUS, CRMEvent.Type.ISSUE),
+        event_type__in=(CRMEvent.Type.STATUS, CRMEvent.Type.ISSUE, CRMEvent.Type.EMPLOYEE),
     ).filter(Q(author__isnull=True) | Q(author_id__in=member_user_ids)).select_related("author")
 
 

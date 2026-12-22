@@ -16,6 +16,7 @@ from tenancy import (
 
 
 urlpatterns = [
+    path("repair/api/settings/booking/", repair_settings_api.online_booking, name="repair_react_booking_settings"),
     path("repair/api/settings/", repair_settings_api.detail, name="repair_react_settings_api"),
     path("repair/api/settings/client-transfer/scan/", repair_client_transfer_api.scan, name="repair_client_transfer_scan"),
     path("repair/api/settings/client-transfer/preview/", repair_client_transfer_api.preview, name="repair_client_transfer_preview"),

@@ -71,7 +71,7 @@ export default function RepairOrderWorkspace({apiUrl, reactOrdersUrl, csrfToken}
         current.searchParams.delete('status_action')
         window.history.replaceState(window.history.state, '', current.pathname + current.search)
       }
-      setAssigneeChoice(data.actions.assignment.current_member_id?.toString() || '')
+      setAssigneeChoice(data.actions.assignment.current_employee_id?.toString() || '')
     }).catch(reason => {
       if (controller.signal.aborted) return
       setError(reason instanceof Error ? reason.message : 'Не удалось загрузить заказ.')
@@ -84,7 +84,7 @@ export default function RepairOrderWorkspace({apiUrl, reactOrdersUrl, csrfToken}
     const selectedStatus = kind === 'status' ? order.actions.status.allowed.find(option => (option.workflow_status_id || option.value) === choice) : undefined
     const value = kind === 'status' ? selectedStatus?.value || '' : choice
     if (!value) return
-    if (kind === 'assignment' && choice === String(order.actions.assignment.current_member_id || '')) return
+    if (kind === 'assignment' && choice === String(order.actions.assignment.current_employee_id || '')) return
     if (kind === 'status' && value === 'ready' && !details) {
       saveLock.current = true
       setPending('status'); setActionError(''); setActionSuccess('')
@@ -128,14 +128,14 @@ export default function RepairOrderWorkspace({apiUrl, reactOrdersUrl, csrfToken}
         extra = {workflow_revision: String(statusAttempt.current.revision), operation_key: statusAttempt.current.key,
           ...(selectedStatus?.workflow_status_id ? {workflow_status_id: selectedStatus.workflow_status_id} : {}), ...details}
       }
-      const result = await postOrderAction(target, kind === 'status' ? 'status' : 'member_id', value, csrfToken, extra)
+      const result = await postOrderAction(target, kind === 'status' ? 'status' : 'employee_id', value, csrfToken, extra)
       if (kind === 'status') statusAttempt.current = null
       setStatusDialogChoice(null)
       setActionSuccess(result.changed ? kind === 'status' ? 'Статус сохранён.' : 'Мастер назначен.' : 'Изменение уже сохранено.')
       setRetry(current => current + 1)
     } catch (reason) {
       setStatusChoice('')
-      setAssigneeChoice(order.actions.assignment.current_member_id?.toString() || '')
+      setAssigneeChoice(order.actions.assignment.current_employee_id?.toString() || '')
       setActionError(reason instanceof Error ? reason.message : 'Не удалось сохранить изменение.')
     } finally {
       saveLock.current = false
@@ -180,11 +180,12 @@ export default function RepairOrderWorkspace({apiUrl, reactOrdersUrl, csrfToken}
               onChange={event => {const choice = event.target.value; setStatusChoice(choice); if (choice) void saveAction('status', choice)}}>
               <option value="">{order.status_label}</option>{statusChoices.map(option => <option key={option.workflow_status_id || option.value} value={option.workflow_status_id || option.value}>{option.label}</option>)}
             </select>}
+            {statusChoices.length === 0 && <small className="repair-status-block-reason">{order.annulled ? 'Заказ аннулирован; изменение статуса недоступно.' : order.status === 'issued' ? 'Устройство выдано; статус закрыт для изменений.' : order.status === 'canceled' ? 'Ремонт отменён; статус закрыт для изменений.' : order.status === 'ready' ? 'Выдача выполняется отдельной кнопкой после проверки оплаты и условий выдачи.' : 'Нет разрешённых переходов статуса. Проверьте настройки процесса ремонта.'}</small>}
           </div>
           <div className="repair-detail-quick-field"><label htmlFor="repair-assignee">Мастер</label>
             {order.actions.assignment.can_change ? <select id="repair-assignee" value={assigneeChoice} disabled={pending !== null}
               onChange={event => {const choice = event.target.value; setAssigneeChoice(choice); if (choice) void saveAction('assignment', choice)}}>
-              <option value="" disabled={Boolean(order.actions.assignment.current_member_id)}>Не назначен</option>{order.actions.assignment.options.map(option => <option key={option.member_id} value={option.member_id}>{option.label}</option>)}
+              <option value="" disabled={Boolean(order.actions.assignment.current_employee_id)}>Не назначен</option>{order.actions.assignment.options.map(option => <option key={option.employee_id} value={option.employee_id}>{option.label}</option>)}
             </select> : <strong>{order.assignee || 'Не назначен'}</strong>}
           </div>
           {pending && <span className="repair-detail-saving" role="status">Сохраняем…</span>}
