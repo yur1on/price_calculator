@@ -44,3 +44,12 @@ urlpatterns = [
     path("clients/<int:pk>/edit/", views.client_edit, name="client_edit"),
     path("settings/", views.settings_view, name="settings"),
 ]
+
+# Extended records remain readable without exposing unsupported legacy writes.
+from django.urls.resolvers import URLPattern
+from .restoration_views import preserve_extended_record
+urlpatterns = [
+    URLPattern(entry.pattern, preserve_extended_record(entry.callback), entry.default_args, entry.name)
+    if isinstance(entry, URLPattern) and str(entry.pattern).startswith("orders/<int:pk>/") else entry
+    for entry in urlpatterns
+]

@@ -31,3 +31,9 @@ private_media/
 /.deploy-state/
 /.deploy.lock
 *.pgdump
+
+/private_media/
+/venv
+/restoration-data-check.json
+/core/django_restored.py
+/START_DJANGO_CRM.command

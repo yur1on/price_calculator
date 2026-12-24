@@ -21,6 +21,7 @@ class Employee(models.Model):
         on_delete=models.SET_NULL, related_name="employee_profile", null=True, blank=True,
     )
     name = models.CharField("Имя", max_length=120)
+    phone = models.CharField("Телефон", max_length=40, blank=True)
     default_percent = models.DecimalField(
         "Процент по умолчанию",
         max_digits=5,

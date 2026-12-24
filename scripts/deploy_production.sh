@@ -28,7 +28,7 @@ printf '%s\n' "$previous_image" > .deploy-state/previous-image-id
 release="$(git rev-parse --short=12 HEAD)"
 export TEHSFERA_IMAGE="tehsfera-web:$release"
 docker build -t "$TEHSFERA_IMAGE" .
-docker run --rm --entrypoint sh "$TEHSFERA_IMAGE" -c 'test -s /app/static/repair/react/app.js && test -s /app/static/repair/react/app.css'
+docker run --rm --entrypoint sh "$TEHSFERA_IMAGE" -c 'test -s /app/static/crm/css/crm.css && test -s /app/static/crm/js/crm.js'
 ./scripts/check_disk.sh .
 ./scripts/check_disk.sh "$backup_dir"
 "${compose[@]}" run --rm --no-deps --entrypoint python -e EXPECTED_PRODUCTION_DB="$expected_db" web scripts/check_migrations.py
@@ -44,12 +44,12 @@ trap - EXIT
 printf '%s\n' "$static_archive" > .deploy-state/previous-static-archive
 "${compose[@]}" run --rm --no-deps --entrypoint python web manage.py migrate --noinput
 "${compose[@]}" run --rm --no-deps --entrypoint python web manage.py collectstatic --noinput --verbosity 0
-"${compose[@]}" run --rm --no-deps --entrypoint sh web -c 'test -s /app/staticfiles/repair/react/app.js && test -s /app/staticfiles/repair/react/app.css'
-image_js_sha="$(docker run --rm --entrypoint sha256sum "$TEHSFERA_IMAGE" /app/static/repair/react/app.js | awk '{print $1}')"
-static_js_sha="$("${compose[@]}" run --rm --no-deps --entrypoint sha256sum web /app/staticfiles/repair/react/app.js | awk '{print $1}')"
-test "$image_js_sha" = "$static_js_sha" || { echo "React JS differs between image and static volume" >&2; exit 1; }
-served_js_sha="$(curl --fail --silent --show-error --max-time 30 "https://tehsfera.by/static/repair/react/app.js?release=$release" | sha256sum | awk '{print $1}')"
-test "$image_js_sha" = "$served_js_sha" || { echo "Caddy serves a different React JS asset" >&2; exit 1; }
+"${compose[@]}" run --rm --no-deps --entrypoint sh web -c 'test -s /app/staticfiles/crm/css/crm.css && test -s /app/staticfiles/crm/js/crm.js'
+image_js_sha="$(docker run --rm --entrypoint sha256sum "$TEHSFERA_IMAGE" /app/static/crm/css/crm.css | awk '{print $1}')"
+static_js_sha="$("${compose[@]}" run --rm --no-deps --entrypoint sha256sum web /app/staticfiles/crm/css/crm.css | awk '{print $1}')"
+test "$image_js_sha" = "$static_js_sha" || { echo "Django CRM CSS differs between image and static volume" >&2; exit 1; }
+served_js_sha="$(curl --fail --silent --show-error --max-time 30 "https://tehsfera.by/static/crm/css/crm.css?release=$release" | sha256sum | awk '{print $1}')"
+test "$image_js_sha" = "$served_js_sha" || { echo "Caddy serves a different Django CRM CSS asset" >&2; exit 1; }
 "${compose[@]}" up -d --no-deps --no-build --force-recreate web
 web_container="$("${compose[@]}" ps -q web)"
 test -n "$web_container"

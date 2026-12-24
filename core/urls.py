@@ -11,7 +11,6 @@ from repairs.views import home, yoomoney_webhook
 from repairs.sitemaps import SITEMAPS
 from accounts import views as account_views
 from crm import public_views as crm_public_views
-from crm_portal.entry import entry as crm_entry, invitations as crm_invitations
 
 # --- error handlers ---
 def err_404(request, exception):
@@ -42,9 +41,6 @@ def robots_txt(request):
 
 
 urlpatterns = [
-    path("crm/invitations/", crm_invitations, name="crm_invitations"),
-    path("crm/", crm_entry, name="crm_entry"),
-    path("crm/workspace/<slug:slug>/", include("crm_portal.react_urls")),
     path("admin/", admin.site.urls),
     path("robots.txt", robots_txt, name="robots_txt"),
     path("sitemap.xml", sitemap, {"sitemaps": SITEMAPS}, name="django.contrib.sitemaps.views.sitemap"),
