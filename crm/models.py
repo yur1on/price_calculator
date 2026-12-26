@@ -620,3 +620,17 @@ class CRMDocumentSettings(models.Model):
         if organization is None or organization.pk is None:
             raise ValueError("Необходима явная организация.")
         return cls.objects.filter(organization=organization).first()
+
+
+class CRMOrderExternalPart(models.Model):
+    order = models.ForeignKey(CRMOrder, on_delete=models.PROTECT, related_name="external_parts")
+    name = models.CharField("Название запчасти", max_length=200)
+    cost = models.DecimalField("Себестоимость в BYN", max_digits=12, decimal_places=2, validators=[MinValueValidator(0)])
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["created_at", "pk"]
+        constraints = [models.CheckConstraint(condition=models.Q(cost__gte=0), name="crm_external_part_cost_nonnegative")]

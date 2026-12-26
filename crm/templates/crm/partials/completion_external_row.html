@@ -1,0 +1,5 @@
+<div class="completion-row" data-completion-row>
+  {{ form.part_id }}{{ form.DELETE.as_hidden }}{{ form.part_id.errors }}{{ form.non_field_errors }}
+  <div class="completion-external-fields"><label>Название запчасти{{ form.name }}{{ form.name.errors }}</label><label>Себестоимость, BYN{{ form.cost }}{{ form.cost.errors }}</label><button class="crm-btn" type="button" data-completion-remove aria-label="Удалить запчасть вне склада">Удалить</button></div>
+  <small class="crm-muted">Вне склада</small>
+</div>

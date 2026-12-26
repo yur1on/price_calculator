@@ -1,10 +1,14 @@
 from django.urls import path
 
 from . import views
+from .completion import completion_view
 
 app_name = "crm"
 
 urlpatterns = [
+    path("orders/<int:pk>/complete/", completion_view, name="order_complete"),
+    path("orders/<int:pk>/parts/external/", views.order_external_part, name="order_external_part"),
+    path("orders/<int:pk>/parts/external/<int:part_pk>/", views.order_external_part, name="order_external_part_edit"),
     path("analytics/", views.analytics_view, name="analytics"),
     path("analytics/export.xlsx", views.analytics_export, name="analytics_export"),
     path("capacity/", views.capacity_view, name="capacity"),

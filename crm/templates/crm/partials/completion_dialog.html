@@ -1,0 +1,40 @@
+{% load finance_extras %}
+<dialog class="completion-dialog" open data-completion-dialog aria-labelledby="completion-title" aria-describedby="completion-subtitle">
+<form method="post" action="{% url 'crm:order_complete' order.pk %}" hx-post="{% url 'crm:order_complete' order.pk %}" hx-target="#crm-completion-host" hx-swap="innerHTML" hx-disabled-elt="find [data-completion-save]" data-completion-form>
+  {% csrf_token %}{{ completion_form.token }}
+  <header class="completion-header"><div><small>Ремонт {{ order.number }} · {{ order.device.display_name }}</small><h2 id="completion-title">Завершение ремонта</h2><p id="completion-subtitle">{{ order.get_status_display }} <span aria-hidden="true">→</span> Готово к выдаче</p></div><a href="{% url 'crm:order_detail' order.pk %}" data-completion-close aria-label="Закрыть завершение ремонта">×</a></header>
+  <div class="completion-body">
+    {% if completion_error %}<div class="completion-error" role="alert">{{ completion_error }}</div>{% endif %}
+    {% if not can_complete_edit %}<div class="completion-error">Для заполнения работ и запчастей нужны права редактирования ремонта. Обратитесь к администратору.</div>{% endif %}
+    <p class="completion-hint">Изменения сохранятся вместе после подтверждения. До этого склад и карточка ремонта не меняются.</p>
+    <fieldset {% if not can_complete_edit %}disabled{% endif %}>
+      <section class="completion-section completion-works" aria-labelledby="completion-works-title"><h3 id="completion-works-title"><i class="fa-solid fa-list-check" aria-hidden="true"></i> Выполненные работы</h3>
+        <div class="completion-section-body">{{ workset.management_form }}{{ workset.non_form_errors }}
+          <div data-completion-rows="works">{% for form in workset %}{% include "crm/partials/completion_work_row.html" %}{% endfor %}</div>
+          <template data-completion-empty="works">{% include "crm/partials/completion_work_row.html" with form=workset.empty_form %}</template>
+          <button class="crm-btn" type="button" data-completion-add="works">+ Добавить работу</button>
+        </div>
+      </section>
+      <section class="completion-section completion-parts" aria-labelledby="completion-parts-title"><h3 id="completion-parts-title"><i class="fa-solid fa-box" aria-hidden="true"></i> Запчасти</h3>
+        <div class="completion-section-body">
+          {% if installed_parts %}<details class="completion-installed"><summary>Установленные складские детали — {{ installed_parts|length }}</summary><p class="crm-muted">Отметьте только те детали, которые нужно снять при сохранении.</p>{{ completion_form.remove_stock }}{{ completion_form.remove_stock.errors }}</details>{% endif %}
+          {{ stockset.management_form }}{{ stockset.non_form_errors }}
+          <div data-completion-rows="stock">{% for form in stockset %}{% include "crm/partials/completion_stock_row.html" %}{% endfor %}</div>
+          <template data-completion-empty="stock">{% include "crm/partials/completion_stock_row.html" with form=stockset.empty_form %}</template>
+          {{ externalset.management_form }}{{ externalset.non_form_errors }}
+          <div data-completion-rows="external">{% for form in externalset %}{% include "crm/partials/completion_external_row.html" %}{% endfor %}</div>
+          <template data-completion-empty="external">{% include "crm/partials/completion_external_row.html" with form=externalset.empty_form %}</template>
+          <div class="completion-part-actions"><button class="crm-btn" type="button" data-completion-stock-toggle>Добавить со склада</button><button class="crm-btn" type="button" data-completion-add="external">Добавить вне склада</button></div>
+          <div class="completion-search" data-completion-stock-panel hidden><label>Поиск детали на складе<input class="crm-input" type="search" data-completion-stock-search data-search-url="{% url 'crm:order_part_search' order.pk %}" placeholder="Название, модель или поставщик" maxlength="200" autocomplete="off"></label><div data-completion-stock-results aria-live="polite"></div></div>
+          <label class="completion-no-parts">{{ completion_form.no_parts }} {{ completion_form.no_parts.label }}</label>{{ completion_form.no_parts.errors }}
+          {% if order.finance_repair.manual_part_cost %}<p class="completion-hint">В ремонте уже учтена дополнительная себестоимость. Не подтверждайте отсутствие запчастей, если они использовались.</p>{% endif %}
+        </div>
+      </section>
+    </fieldset>
+    <section class="completion-totals" aria-label="Сохранённые финансовые итоги"><div><span>Выполненные работы</span><strong>{{ order.works_total|money_byn }}</strong></div><div><span>Согласовано</span><strong>{{ order.agreed_price|money_byn }}</strong></div>{% if account_is_admin %}<div><span>Себестоимость деталей</span><strong>{{ order.finance_repair.part_cost|default:'0'|money_byn }}</strong></div>{% if order.finance_repair_id %}<div><span>Маржа до зарплаты</span><strong>{{ order.finance_repair.repair_margin|money_byn }}</strong></div><div><span>Прибыль мастерской</span><strong>{{ order.finance_repair.workshop_profit|money_byn }}</strong></div>{% endif %}{% endif %}</section>
+    <p class="completion-hint">Показаны сохранённые итоги. После подтверждения изменения будут учтены существующим финансовым расчётом.</p>
+    <p data-completion-feedback class="completion-error" role="status" hidden></p>
+  </div>
+  <footer class="completion-footer"><a class="crm-btn" href="{% url 'crm:order_detail' order.pk %}" data-completion-close>Отмена</a><button type="submit" class="crm-btn completion-save" data-completion-save {% if not can_complete_edit %}disabled{% endif %}>Сохранить и завершить ремонт</button><span class="htmx-indicator">Сохранение…</span></footer>
+</form>
+</dialog>

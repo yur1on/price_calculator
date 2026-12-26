@@ -1,4 +1,4 @@
-<div class="crm-quick-field">
+<div class="crm-quick-field" data-crm-status data-repair-status="{{ order.status }}" data-status-label="{{ order.get_status_display }}">
   {% if perms.crm.change_order_status and order.allowed_next_statuses %}
   <form method="post" action="{% url 'crm:order_status' order.pk %}" hx-post="{% url 'crm:order_status' order.pk %}" hx-target="closest .crm-quick-field" hx-swap="outerHTML">
     {% csrf_token %}

@@ -1,0 +1,31 @@
+/* One palette for actual CRMOrder.Status values; stock badges stay untouched. */
+.crm-shell [data-repair-status="accepted"]{--crm-status-color:#475569}
+.crm-shell [data-repair-status="diagnostic"]{--crm-status-color:#7C3AED}
+.crm-shell [data-repair-status="approval"]{--crm-status-color:#B45309}
+.crm-shell [data-repair-status="repair"]{--crm-status-color:#2563EB}
+.crm-shell [data-repair-status="waiting_part"]{--crm-status-color:#EA580C}
+.crm-shell [data-repair-status="ready"]{--crm-status-color:#15803D}
+.crm-shell [data-repair-status="issued"]{--crm-status-color:#0F766E}
+.crm-shell [data-repair-status="canceled"]{--crm-status-color:#DC2626}
+.crm-shell .crm-badge[data-repair-status],.crm-shell [data-crm-status]>.crm-badge{background:var(--crm-status-color,#475569);color:#FFFFFF}
+.crm-shell [data-crm-status]>form>select[name="status"]{background-color:var(--crm-status-color,#475569);color:#FFFFFF;border-color:var(--crm-status-color,#475569)}
+.crm-shell [data-crm-status]>form>select[name="status"] option{background:#FFFFFF;color:#223247}
+.crm-shell .crm-work-group[data-repair-status]>header h2>i{color:var(--crm-status-color,#475569)}
+.crm-shell [data-crm-status].crm-status-enhanced{position:relative}
+.crm-shell .crm-status-trigger{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;max-width:100%;padding:8px 12px;border:1px solid #FFFFFF30;border-radius:8px;background:var(--crm-status-color,#475569);color:#FFFFFF;font-family:inherit;font-size:12px;font-weight:650;line-height:1.35;cursor:pointer;box-shadow:0 2px 6px #00000012;transition:filter .15s ease,box-shadow .15s ease}
+.crm-shell .crm-status-trigger:hover{filter:brightness(.95);box-shadow:0 3px 9px #00000020}
+.crm-shell .crm-status-trigger:disabled{cursor:default;filter:none;opacity:1}
+.crm-shell .crm-status-trigger>span{white-space:normal;text-align:left}
+.crm-shell .crm-status-trigger>.crm-status-chevron{display:inline-block;flex:0 0 6px;width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;margin-left:4px;transform:rotate(45deg);transition:transform .15s ease}
+.crm-shell .crm-status-trigger[aria-expanded=true]>.crm-status-chevron{transform:rotate(225deg)}
+.crm-shell .crm-status-menu{position:absolute;top:calc(100% + 7px);left:0;z-index:1100;width:max-content;min-width:260px;max-width:calc(100vw - 24px);max-height:min(65vh,360px);overflow-y:auto;overscroll-behavior:contain;padding:5px;border:1px solid #D6DFEC;border-radius:11px;background:#FFFFFF;color:#223247;box-shadow:0 12px 32px #10244133}
+.crm-shell .crm-status-menu[hidden],.crm-shell .crm-status-native[hidden]{display:none!important}
+.crm-shell .crm-status-option{display:flex;align-items:center;gap:10px;width:100%;min-height:40px;padding:9px 10px;border:0;border-radius:7px;background:#FFFFFF;text-align:left;color:#223247;font:inherit;font-size:12px;line-height:1.4;cursor:pointer}
+.crm-shell .crm-status-option:hover,.crm-shell .crm-status-option:focus-visible{background:#EFF4FC;outline:none}
+.crm-shell .crm-status-option[aria-checked=true]{background:#EAF0FC;font-weight:700}
+.crm-shell .crm-status-option>.crm-status-icon{display:inline-grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border:1px solid currentColor;border-radius:6px;color:var(--crm-status-color,#475569);font-size:12px;background:#FFFFFF}
+.crm-shell .crm-status-option>.crm-status-check{margin-left:auto;color:var(--crm-status-color,#475569);font-size:12px}
+.crm-shell .crm-status-trigger:focus-visible{outline:2px solid #93B5FF;outline-offset:3px}
+.crm-shell .crm-badge[data-repair-status]>.crm-status-badge-icon{font-size:.9em;margin-right:5px}
+@media(max-width:550px){.crm-shell .crm-status-trigger{min-height:40px;width:100%;padding:9px 10px;font-size:12px}.crm-shell .crm-status-option{min-height:44px;font-size:13px}}
+@media(prefers-reduced-motion:reduce){.crm-shell .crm-status-trigger,.crm-shell .crm-status-chevron{transition:none}}

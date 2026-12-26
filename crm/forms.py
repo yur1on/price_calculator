@@ -284,3 +284,8 @@ class WorkshopDayCapacityForm(StyledFormMixin, forms.ModelForm):
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.style_fields()
+
+
+class ExternalPartForm(forms.Form):
+    name = forms.CharField(label="Название запчасти", max_length=200, widget=forms.TextInput(attrs={"class": "crm-input"}))
+    cost = forms.DecimalField(label="Себестоимость в BYN", min_value=0, max_digits=12, decimal_places=2, widget=forms.NumberInput(attrs={"class": "crm-input", "step": "0.01", "min": "0"}))

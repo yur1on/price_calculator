@@ -168,3 +168,39 @@ def return_part(usage, author):
     usage.save(update_fields=["status", "removed_at", "removed_by"])
     add_event(usage.order, CRMEvent.Type.PART, f"Деталь снята: {usage.part_item.receipt.part} · #{usage.part_item.inventory_code}. Возвращена на склад: +1.", author)
     return usage
+
+
+@transaction.atomic
+def save_external_part(order, *, author, name=None, cost=None, part_id=None, remove=False):
+    from .models import CRMOrderExternalPart
+    from finance.models import PayrollPeriod, PayrollRepairSnapshot, OrderAnnulment
+    order = CRMOrder.objects.select_for_update(of=("self",)).select_related("device", "employee").get(pk=order.pk)
+    if order.is_quick or order.status in {CRMOrder.Status.ISSUED, CRMOrder.Status.CANCELED} or OrderAnnulment.objects.filter(order=order).exists():
+        raise ValidationError("Нельзя менять детали выданного, отменённого или сохранённого расширенного ремонта.")
+    # Lock the same period row as payroll closing before touching its repair costs.
+    repair = order.finance_repair if order.finance_repair_id else None
+    day = repair.date if repair else timezone.localdate()
+    periods = list(PayrollPeriod.objects.select_for_update().filter(organization_id=order.organization_id, start_date__lte=day, end_date__gte=day))
+    if any(p.status == PayrollPeriod.Status.CLOSED for p in periods) or (repair and PayrollRepairSnapshot.objects.filter(repair=repair).exists()):
+        raise ValidationError("Нельзя менять себестоимость ремонта закрытого расчётного периода.")
+    repair = _finance_repair_for_order(order)
+    repair = RepairFinance.objects.select_for_update().get(pk=repair.pk)
+    part = None
+    if part_id is not None:
+        part = CRMOrderExternalPart.objects.select_for_update().filter(pk=part_id, order=order, is_active=True).first()
+        if part is None:
+            raise ValidationError("Запчасть не найдена или уже удалена.")
+    old = f"{part.name}: {part.cost}" if part else ""
+    if remove:
+        if part is None:
+            raise ValidationError("Выберите запчасть.")
+        part.is_active = False
+    else:
+        part = part or CRMOrderExternalPart(order=order, created_by=author)
+        part.name, part.cost = name, cost
+    part.full_clean()
+    part.save()
+    repair.recalculate_part_cost()
+    action = "Удалена" if remove else ("Изменена" if old else "Добавлена")
+    add_event(order, CRMEvent.Type.PART, f"{action} запчасть вне склада: {part.name}.", author, old, "Удалена" if remove else f"{part.name}: {part.cost}")
+    return part

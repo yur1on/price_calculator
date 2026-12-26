@@ -1,0 +1,1 @@
+{% extends "crm/base.html" %}{% block crm_title %}Завершение ремонта{% endblock %}{% block completion_dialog %}{% include "crm/partials/completion_dialog.html" %}{% endblock %}{% block crm_content %}<p><a href="{% url 'crm:order_detail' order.pk %}">Вернуться к ремонту {{ order.number }}</a></p>{% endblock %}

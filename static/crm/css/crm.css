@@ -202,3 +202,14 @@
 .crm-dashboard-summary .crm-summary-panel>.crm-panel{margin:0;border:0;border-top:1px solid var(--crm-line,#dfe6ef);border-radius:0;box-shadow:none;padding:16px}
 @media(max-width:600px){.crm-summary-panel>summary{flex-wrap:wrap;gap:6px 10px;padding:10px 12px}.crm-summary-panel>summary>span{flex:1;min-width:0}.crm-summary-panel>summary small{display:block;font-size:11px}.crm-summary-panel>summary>strong{white-space:normal;text-align:right}.crm-dashboard-summary .wb-section-head{flex-wrap:wrap;gap:8px}.crm-dashboard-summary .crm-attention-list a{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.crm-summary-panel>summary>i{transition:none}}
+
+/* Parts use the same full main-column span as completed work. */
+.crm-order-page .crm-order-parts{grid-column:1 / -1;min-width:0}
+.crm-order-parts .crm-parts-heading{justify-content:space-between;flex-wrap:wrap;align-items:flex-start}
+.crm-order-parts .crm-parts-actions{display:flex;flex-wrap:wrap;gap:8px}
+.crm-order-parts .crm-parts-actions .crm-btn{white-space:nowrap;min-height:36px;padding:8px 12px;font-size:12px}
+.crm-order-parts .crm-external-part-fields{display:grid;grid-template-columns:minmax(0,2fr) minmax(120px,1fr) auto auto;gap:10px;align-items:end;padding:12px 0}
+.crm-order-parts .crm-external-part-fields label{display:grid;gap:5px;font-size:12px}
+.crm-order-parts .crm-external-part-fields .errorlist{grid-column:1 / -1}
+.crm-order-parts .crm-parts-total{display:flex;justify-content:space-between;gap:16px;margin-top:12px;padding-top:12px;border-top:1px solid var(--crm-line)}
+@media(max-width:700px){.crm-order-parts .crm-external-part-fields{grid-template-columns:1fr 1fr}.crm-order-parts .crm-external-part-fields label:first-of-type{grid-column:1 / -1}.crm-order-parts .crm-parts-actions{width:100%}.crm-order-parts .crm-parts-actions .crm-btn{flex:1;min-height:40px}.crm-order-parts .crm-parts-total{flex-wrap:wrap}}

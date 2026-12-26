@@ -1,0 +1,146 @@
+/* Styles are deliberately scoped to the repair detail page. */
+.crm-repair-view{--repair-border:var(--crm-line,#dce2ed);color:var(--crm-ink,#192537);display:grid;gap:14px;font-size:13px;line-height:1.5;min-width:0}
+.crm-repair-view *{box-sizing:border-box}
+.crm-repair-view [hidden]{display:none!important}
+.crm-repair-view a{overflow-wrap:anywhere}
+.crm-repair-view .repair-back{justify-self:start;text-decoration:none;font-size:12px;font-weight:600;color:var(--crm-muted,#61718a)}
+.crm-repair-view .repair-header{background:transparent;color:var(--crm-ink,#192537);display:flex;justify-content:space-between;align-items:center;gap:16px;padding:2px 0 4px;flex-wrap:wrap}
+.crm-repair-view .repair-kicker{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:11px;color:var(--crm-muted,#61718a)}
+.crm-repair-view .repair-kicker span:first-child{font-weight:750;color:var(--crm-ink,#192537)}
+.crm-repair-view h1{color:var(--crm-ink,#192537);font-size:25px;line-height:1.2;letter-spacing:-.5px;margin:5px 0 0}
+.crm-repair-view h2{font-size:15px;line-height:1.3;margin:0 0 12px;font-weight:750}
+.crm-repair-view h3{font-size:12px;margin:0 0 5px;color:var(--crm-muted,#61718a);font-weight:600}
+.crm-repair-view p{margin:5px 0;overflow-wrap:anywhere}
+.crm-repair-view .repair-surface{min-width:0;background:var(--crm-white,#fff);border:1px solid var(--repair-border);border-radius:12px;padding:17px 20px;box-shadow:0 2px 5px #14203903}
+.crm-repair-view .repair-header-actions,.crm-repair-view .repair-document-links{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.crm-repair-view .crm-btn,.crm-repair-view .crm-quick-select,.crm-repair-view .crm-input{min-height:36px;font-size:12px;border-radius:7px}
+.crm-repair-view .crm-btn{padding:7px 12px;line-height:20px;justify-content:center;white-space:nowrap}
+.crm-repair-view .crm-quick-select{max-width:100%;padding:7px 30px 7px 10px}
+.crm-repair-view .crm-quick-field{min-width:0}
+.crm-repair-view .crm-quick-field form{margin:0}
+.crm-repair-view .repair-info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:15px 24px;margin:0 0 15px}
+.crm-repair-view .repair-info-grid>div{min-width:0}
+.crm-repair-view dt{font-size:11px;color:var(--crm-muted,#61718a);margin:0 0 3px}
+.crm-repair-view dd{margin:0;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.crm-repair-view dd>a{text-decoration:none}
+.crm-repair-view .repair-subvalue{display:block;color:var(--crm-muted,#61718a);font-size:12px;font-weight:400;margin-top:2px}
+.crm-repair-view .repair-description-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding-top:14px;border-top:1px solid var(--repair-border)}
+.crm-repair-view .repair-internal{padding:9px 12px;background:var(--crm-bg,#f7f9fc);border-radius:6px;margin-top:12px}
+.crm-repair-view .repair-extra{border-top:1px solid var(--repair-border);margin-top:13px;padding-top:10px}
+.crm-repair-view .repair-extra summary{cursor:pointer;font-size:12px;font-weight:600}
+.crm-repair-view .repair-extra .repair-info-grid{margin:12px 0 0}
+.crm-repair-view .repair-tracking{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap;margin-top:14px;padding-top:12px;border-top:1px solid var(--repair-border);font-size:12px}
+.crm-repair-view .repair-tracking .crm-btn{min-height:30px;padding:4px 9px;font-size:11px}
+.crm-repair-view .repair-operations{padding:0;overflow:hidden}
+.crm-repair-view .crm-order-works,.crm-repair-view .crm-order-parts{padding:17px 20px;margin:0;background:transparent;box-shadow:none;border:0;border-radius:0}
+.crm-repair-view .crm-order-parts{border-top:1px solid var(--repair-border)}
+.crm-repair-view .crm-order-parts .crm-parts-total{display:none}
+.crm-repair-view .crm-section-head{justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:8px}
+.crm-repair-view .crm-section-head h2{margin-bottom:0}
+.crm-repair-view .crm-section-head p{font-size:11px;color:var(--crm-muted,#61718a)}
+.crm-repair-view .crm-work-list{display:grid;gap:0}
+.crm-repair-view .crm-work{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;padding:10px 0;border:0;border-top:1px solid var(--repair-border);border-radius:0;background:transparent;box-shadow:none;gap:12px;min-width:0}
+.crm-repair-view .crm-work:first-child{border-top:0}
+.crm-repair-view .crm-work>div{min-width:0}
+.crm-repair-view .crm-work b{font-size:13px}
+.crm-repair-view .crm-work small{font-size:11px}
+.crm-repair-view .crm-work form{margin:0}
+.crm-repair-view .crm-work .crm-btn{min-height:30px;padding:4px 9px;font-size:11px}
+.crm-repair-view .crm-work .crm-inline{display:flex;flex-direction:row;justify-content:flex-start;flex-wrap:wrap}
+.crm-repair-view .crm-order-works>details{border-top:1px solid var(--repair-border);padding-top:8px}
+.crm-repair-view .crm-order-works>details summary{cursor:pointer;color:var(--crm-green-dark,#3549c5);font-weight:600;font-size:12px}
+.crm-repair-view .crm-parts-actions{display:flex;flex-wrap:wrap;gap:8px}
+.crm-repair-view .crm-external-part-fields{grid-template-columns:minmax(0,2fr) minmax(110px,1fr) auto auto}
+.crm-repair-view .repair-financial-summary{display:flex;flex-wrap:wrap;gap:14px 28px;background:var(--crm-bg,#f7f9fc);border-top:1px solid var(--repair-border);padding:14px 20px}
+.crm-repair-view .repair-financial-summary>div{min-width:130px}
+.crm-repair-view .repair-financial-summary span{font-size:11px;color:var(--crm-muted,#61718a);display:block}
+.crm-repair-view .repair-financial-summary strong{display:block;font-size:15px;margin-top:3px;font-variant-numeric:tabular-nums}
+.crm-repair-view .repair-service{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px}
+.crm-repair-view .repair-service .crm-notification-card{border-left:1px solid var(--repair-border);padding-left:20px}
+.crm-repair-view .repair-service p{font-size:12px}
+.crm-repair-view .repair-service .crm-notification-state{margin:0 0 8px}
+.crm-repair-view .repair-activity{padding:0;overflow:hidden}
+.crm-repair-view .repair-tabs{display:flex;gap:6px;padding:0 16px;border-bottom:1px solid var(--repair-border);overflow:auto}
+.crm-repair-view .repair-tabs button{font:inherit;font-weight:600;color:var(--crm-muted,#61718a);background:none;border:0;border-bottom:2px solid transparent;padding:13px 10px;cursor:pointer;white-space:nowrap}
+.crm-repair-view .repair-tabs button[aria-selected=true]{color:var(--crm-green-dark,#3549c5);border-bottom-color:currentColor}
+.crm-repair-view .repair-tabs button span{font-size:10px;padding:2px 5px;border-radius:4px;background:var(--crm-bg,#f7f9fc);margin-left:4px}
+.crm-repair-view [data-repair-panel]{padding:16px 20px;min-width:0}
+.crm-repair-view .crm-timeline{max-height:300px;overflow:auto;overscroll-behavior:contain}
+.crm-repair-view .crm-timeline p{font-size:12px}
+.crm-repair-view .crm-order-comments form{display:grid;gap:10px;justify-items:start}
+.crm-repair-view .crm-order-comments textarea{width:100%;min-height:80px}
+.crm-repair-view .crm-upload-box{padding:12px;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.crm-repair-view .crm-upload-box input{max-width:100%;min-width:0}
+.crm-repair-view :is(button,a,select,input,textarea):focus-visible{outline:2px solid #5363db;outline-offset:3px}
+@media(min-width:1450px){.crm-repair-view .repair-info-grid{grid-template-columns:repeat(6,minmax(0,1fr))}}
+@media(max-width:850px){.crm-repair-view .repair-info-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.crm-repair-view .repair-service{grid-template-columns:1fr}.crm-repair-view .repair-service .crm-notification-card{padding:14px 0 0;border-left:0;border-top:1px solid var(--repair-border)}.crm-repair-view .crm-external-part-fields{grid-template-columns:1fr 1fr}.crm-repair-view .crm-external-part-fields label:first-of-type{grid-column:1/-1}}
+@media(max-width:550px){.crm-repair-view{gap:10px}.crm-repair-view h1{color:var(--crm-ink,#192537);font-size:22px}.crm-repair-view .repair-surface{padding:14px}.crm-repair-view .repair-operations,.crm-repair-view .repair-activity{padding:0}.crm-repair-view .crm-order-works,.crm-repair-view .crm-order-parts,.crm-repair-view [data-repair-panel]{padding:14px}.crm-repair-view .repair-header-actions{width:100%}.crm-repair-view .repair-header-actions>.crm-quick-field{flex:1}.crm-repair-view .repair-header-actions select{width:100%}.crm-repair-view .repair-description-grid{grid-template-columns:1fr;gap:14px}.crm-repair-view .crm-work{grid-template-columns:1fr;gap:7px}.crm-repair-view .crm-work>div:last-child{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.crm-repair-view .crm-parts-actions{width:100%}.crm-repair-view .crm-parts-actions .crm-btn{flex:1;padding:7px}.crm-repair-view .repair-financial-summary{padding:14px;display:grid;grid-template-columns:1fr 1fr;gap:12px}.crm-repair-view .repair-financial-summary>div{min-width:0}.crm-repair-view .repair-tabs{padding:0 4px;gap:0}.crm-repair-view .repair-tabs button{padding:12px 8px;font-size:12px}.crm-repair-view .repair-document-links .crm-btn{flex:1}.crm-repair-view .crm-btn,.crm-repair-view .crm-input,.crm-repair-view .crm-quick-select{min-height:40px}.crm-repair-view .repair-info-grid{gap:14px}}
+
+
+/* Saturated hierarchy, scoped exclusively to the existing repair card. */
+body:has(.crm-repair-view),.wb-main:has(.crm-repair-view),.crm-shell:has(.crm-repair-view){background:#E8EDF5}
+.crm-repair-view{--repair-border:#CCD7E7}
+.crm-repair-view .repair-surface{background:#FFFFFF;border-color:#CCD7E7;box-shadow:0 3px 12px #172c500a;transition:box-shadow .18s ease,border-color .18s ease}
+.crm-repair-view .repair-surface:hover{border-color:#B8C8DF;box-shadow:0 5px 16px #172c5010}
+.crm-repair-view .repair-header{background:#172C50;color:#FFFFFF;padding:17px 20px;border:1px solid #172C50;border-radius:12px;box-shadow:0 4px 12px #172c501c}
+.crm-repair-view .repair-header h1{color:#FFFFFF}
+.crm-repair-view .repair-kicker,.crm-repair-view .repair-kicker span:first-child{color:#C5D3EB}
+.crm-repair-view .repair-header .crm-quick-select{background:#2563EB;border-color:#4A7FF0;color:#FFFFFF}
+.crm-repair-view .repair-header .crm-quick-select option{background:#FFFFFF;color:#172C50}
+.crm-repair-view .repair-header .crm-btn{background:#FFFFFF;border-color:#D7E2F3;color:#172C50}
+.crm-repair-view .repair-header .crm-btn:hover{background:#E4EDFF;border-color:#A9C3F7}
+.crm-repair-view .repair-overview{overflow:hidden}
+.crm-repair-view #repair-info-title{margin:-17px -20px 14px;padding:12px 20px;background:#2563EB;color:#FFFFFF;box-shadow:none;border-radius:0}
+.crm-repair-view .crm-order-works>.crm-section-head,.crm-repair-view .crm-parts-heading{margin:-17px -20px 12px;padding:11px 20px;border-radius:0;box-shadow:none;color:#FFFFFF}
+.crm-repair-view .crm-order-works>.crm-section-head{background:#5145CD}
+.crm-repair-view .crm-parts-heading{background:#078779}
+.crm-repair-view .crm-parts-heading p{color:#E0F5F1}
+.crm-repair-view .crm-parts-heading h2,.crm-repair-view .crm-order-works>.crm-section-head h2{color:#FFFFFF}
+.crm-repair-view .repair-section-icon{display:inline-block;font-size:.9em;width:1em;height:1em;line-height:1;margin-right:7px;vertical-align:-.08em;border-radius:0;background:none;color:inherit;opacity:1}
+.crm-repair-view .repair-symptoms{background:#FFEDD5;box-shadow:0 0 0 7px #FFEDD5;outline:1px solid #FDBA74;outline-offset:6px;border-radius:3px}
+.crm-repair-view .repair-symptoms h3{color:#B94710}
+.crm-repair-view .repair-diagnosis{background:#DBEAFE;box-shadow:0 0 0 7px #DBEAFE;outline:1px solid #A8C9FB;outline-offset:6px;border-radius:3px}
+.crm-repair-view .repair-diagnosis h3{color:#1D4ED8}
+.crm-repair-view .repair-diagnosis .crm-muted{color:#475D7C}
+.crm-repair-view .repair-service{overflow:hidden;row-gap:12px}
+.crm-repair-view #repair-service-title{grid-column:1 / -1;margin:-17px -20px 0;padding:12px 20px;background:#334155;color:#FFFFFF;border-radius:0;box-shadow:none}
+.crm-repair-view .repair-service .crm-notification-card h2{color:#334155}
+.crm-repair-view .repair-financial-summary{background:#F5F7FB;gap:10px;padding:14px 20px}
+.crm-repair-view .repair-financial-summary>div{flex:1;min-width:135px;border:1px solid transparent;border-radius:8px;padding:10px 12px;background:#E7ECF2}
+.crm-repair-view .repair-financial-summary span{color:#526174;line-height:1.3}
+.crm-repair-view .repair-financial-summary strong{font-size:20px;line-height:1.25;font-weight:800;letter-spacing:-.25px;margin-top:6px}
+.crm-repair-view .repair-financial-summary .repair-finance-agreed{background:#DBEAFE;border-color:#BDD5FC}
+.crm-repair-view .repair-financial-summary .repair-finance-agreed span,.crm-repair-view .repair-money--agreed{color:#1E40AF}
+.crm-repair-view .repair-financial-summary .repair-finance-cost{background:#FFEDD5;border-color:#FED0A0}
+.crm-repair-view .repair-financial-summary .repair-finance-cost span,.crm-repair-view .repair-money--cost{color:#B54708}
+.crm-repair-view .repair-financial-summary .repair-finance-salary{background:#EDE9FE;border-color:#D7CCFC}
+.crm-repair-view .repair-financial-summary .repair-finance-salary span,.crm-repair-view .repair-finance-salary strong{color:#6D28D9}
+.crm-repair-view .repair-financial-summary>div:has(.repair-money--positive){background:#DCFCE7;border-color:#ACE5BD}
+.crm-repair-view .repair-financial-summary>div:has(.repair-money--positive) span,.crm-repair-view .repair-money--positive{color:#15743D}
+.crm-repair-view .repair-financial-summary>div:has(.repair-money--negative){background:#FEE2E2;border-color:#F4BABA}
+.crm-repair-view .repair-financial-summary>div:has(.repair-money--negative) span,.crm-repair-view .repair-money--negative{color:#B91C1C}
+.crm-repair-view .repair-financial-summary>div:has(.repair-money--missing){background:#E7ECF2;border-color:#D6DEE9}
+.crm-repair-view .repair-financial-summary>div:has(.repair-money--missing) span,.crm-repair-view .repair-financial-summary .repair-money--missing{color:#64748B}
+.crm-repair-view .repair-tabs{background:#F3F6FB}
+.crm-repair-view .repair-tabs button{transition:background .16s ease,color .16s ease}
+.crm-repair-view .repair-tabs button:hover{background:#E1E9F8;color:#1D4ED8}
+.crm-repair-view .repair-tabs button[aria-selected=true]{background:#2563EB;color:#FFFFFF;border-bottom-color:#2563EB}
+.crm-repair-view .repair-tabs button[aria-selected=true] span{background:#FFFFFF29;color:#FFFFFF}
+.crm-repair-view .crm-parts-actions .crm-btn--primary{background:#055E56;border-color:#055E56;color:#FFFFFF;box-shadow:none}
+.crm-repair-view .crm-parts-actions .crm-btn--primary:hover{background:#034D46;border-color:#034D46}
+.crm-repair-view .crm-parts-actions .crm-btn--external-part{color:#076C62;background:#FFFFFF;border-color:#C2E8E3;box-shadow:none}
+.crm-repair-view .crm-parts-actions .crm-btn--external-part:hover{background:#E0F5EF;border-color:#9DDACB;color:#055E56}
+.crm-repair-view .crm-btn{transition:background .16s ease,border-color .16s ease,box-shadow .16s ease}
+@media(max-width:550px){
+ .crm-repair-view .repair-header{padding:14px}
+ .crm-repair-view #repair-info-title{margin:-14px -14px 14px;padding:12px 14px}
+ .crm-repair-view .crm-order-works>.crm-section-head,.crm-repair-view .crm-parts-heading{margin:-14px -14px 12px;padding:11px 14px}
+ .crm-repair-view #repair-service-title{margin:-14px -14px 0;padding:12px 14px}
+ .crm-repair-view .repair-financial-summary{padding:12px;gap:8px}
+ .crm-repair-view .repair-financial-summary>div{min-width:0;padding:10px}
+ .crm-repair-view .repair-financial-summary strong{font-size:18px}
+}
+@media(prefers-reduced-motion:reduce){.crm-repair-view .repair-surface,.crm-repair-view .crm-btn,.crm-repair-view .repair-tabs button{transition:none}}
+
+.crm-repair-view .repair-warranty-print{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:12px 16px;border:1px solid #B9D9CB;border-radius:9px;background:#F0F7F4;color:#265B44;font-size:12px}
+@media(max-width:550px){.crm-repair-view .repair-warranty-print .crm-btn{width:100%;white-space:normal}}

@@ -1,0 +1,10 @@
+<div class="completion-row" data-completion-row>
+  {{ form.id }}{{ form.order }}{{ form.DELETE.as_hidden }}{{ form.id.errors }}{{ form.non_field_errors }}
+  <div class="completion-work-fields">
+    <label>Название работы{{ form.name }}{{ form.name.errors }}</label>
+    <label>Количество{{ form.quantity }}{{ form.quantity.errors }}</label>
+    <label>Стоимость, BYN{{ form.unit_price }}{{ form.unit_price.errors }}</label>
+    <button class="crm-btn" type="button" data-completion-remove aria-label="Удалить работу">Удалить</button>
+  </div>
+  <details><summary>Шаблон и комментарий</summary><div class="completion-extra-fields"><label>Шаблон работы{{ form.template }}{{ form.template.errors }}</label><label>Комментарий{{ form.comment }}{{ form.comment.errors }}</label></div></details>
+</div>

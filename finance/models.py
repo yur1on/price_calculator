@@ -122,7 +122,9 @@ class RepairFinance(models.Model):
 
     def recalculate_part_cost(self):
         linked_cost = self.repair_parts.aggregate(total=Sum("cost_used"))["total"] or Decimal("0.00")
-        self.part_cost = money(Decimal(self.manual_part_cost or 0) + linked_cost)
+        from crm.models import CRMOrderExternalPart
+        external_cost = CRMOrderExternalPart.objects.filter(order__finance_repair_id=self.pk, is_active=True).aggregate(total=Sum("cost"))["total"] or Decimal("0.00")
+        self.part_cost = money(Decimal(self.manual_part_cost or 0) + linked_cost + external_cost)
         self.calculate()
         RepairFinance.objects.filter(pk=self.pk).update(
             part_cost=self.part_cost, repair_margin=self.repair_margin,

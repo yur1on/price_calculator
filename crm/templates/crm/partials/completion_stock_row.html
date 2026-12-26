@@ -1,0 +1,5 @@
+<div class="completion-row completion-stock-row" data-completion-row>
+  {{ form.part_item }}{{ form.display_name }}{{ form.DELETE.as_hidden }}
+  <div><b data-stock-name>{{ form.display_name.value|default:"Выбранная складская деталь" }}</b><small class="crm-muted">Со склада · списание после подтверждения</small>{{ form.part_item.errors }}{{ form.non_field_errors }}</div>
+  <button class="crm-btn" type="button" data-completion-remove aria-label="Убрать выбранную складскую деталь">Убрать</button>
+</div>

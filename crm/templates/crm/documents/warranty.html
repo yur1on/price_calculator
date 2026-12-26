@@ -43,3 +43,18 @@ body.warranty-page{box-sizing:border-box;width:194mm;max-width:100%;margin:24px 
 <div class="warranty-cut" aria-hidden="true"></div>
 </div>
 {% endblock %}
+
+{% block document_scripts %}{% if request.GET.print == '1' and order.status == 'issued' %}
+<script data-auto-print>
+window.addEventListener("load", function () {
+  window.addEventListener("afterprint", function () {
+    if (window.opener && !window.opener.closed) {
+      window.opener.focus();
+      window.close();
+    }
+  }, {once: true});
+  window.focus();
+  window.print();
+}, {once: true});
+</script>
+{% endif %}{% endblock %}

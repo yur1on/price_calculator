@@ -285,6 +285,9 @@ def work_queue_status(request, pk):
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
     order = get_object_or_404(orders_for_user(request.user), pk=pk)
+    if request.POST.get("status") == CRMOrder.Status.READY and CRMOrder.Status.READY in order.allowed_next_statuses and not order.work_items.exists():
+        from .completion import completion_response
+        return completion_response(request, order)
     try:
         if request.POST.get("status") == CRMOrder.Status.ISSUED:
             raise ValidationError("Выдайте устройство через экран финальной проверки.")
@@ -535,7 +538,15 @@ def device_models(request):
 def order_detail(request, pk):
     order = get_object_or_404(orders_for_user(request.user).prefetch_related("work_items", "comments__author", "events__author", "attachments", "part_usages__part_item__receipt__part", "part_usages__part_item__receipt__supplier", "part_usages__installed_by", "part_usages__removed_by"), pk=pk)
     from notify_tg.services import client_has_telegram
+    pending_prints = request.session.get("crm_warranty_auto_print", [])
+    print_after_issue = (
+        order.status == CRMOrder.Status.ISSUED and str(order.pk) in pending_prints
+        and (is_tehsfera_admin(request.user) or request.user.has_perm("crm.manage_documents"))
+    )
+    if str(order.pk) in pending_prints:
+        request.session["crm_warranty_auto_print"] = [pk for pk in pending_prints if pk != str(order.pk)]
     return render(request, "crm/order_detail.html", {
+        "print_warranty_after_issue": print_after_issue,
         "order": order, "work_form": WorkItemForm(), "comment_form": CommentForm(),
         "attachment_form": AttachmentForm(), "status_choices": CRMOrder.Status.choices, "statuses": CRMOrder.Status.choices,
         "employees": Employee.objects.filter(is_active=True),
@@ -653,6 +664,9 @@ def order_status(request, pk):
     order = get_object_or_404(orders_for_user(request.user), pk=pk)
     if request.method != "POST":
         return HttpResponseNotAllowed(["POST"])
+    if request.POST.get("status") == CRMOrder.Status.READY and CRMOrder.Status.READY in order.allowed_next_statuses and not order.work_items.exists():
+        from .completion import completion_response
+        return completion_response(request, order)
     try:
         if request.POST.get("status") == CRMOrder.Status.ISSUED:
             raise ValidationError("Выдайте устройство через экран финальной проверки.")
@@ -693,6 +707,9 @@ def order_issue(request, pk):
             form.add_error(None, exc.messages[0])
         else:
             messages.success(request, "Устройство выдано. Оплата и гарантия зафиксированы.")
+            if is_tehsfera_admin(request.user) or request.user.has_perm("crm.manage_documents"):
+                pending_prints = request.session.get("crm_warranty_auto_print", [])
+                request.session["crm_warranty_auto_print"] = list(dict.fromkeys([*pending_prints, str(issued.pk)]))[-20:]
             return redirect("crm:order_detail", pk=issued.pk)
     installed_parts = [
         usage for usage in order.part_usages.all()
@@ -923,3 +940,34 @@ def act(request, pk): return _document(request, pk, "Акт", "crm/documents/act
 
 @crm_permission_required("crm.manage_documents")
 def warranty(request, pk): return _document(request, pk, "Гарантийный талон", "crm/documents/warranty.html")
+
+
+@crm_permission_required("crm.change_crmorder")
+def order_external_part(request, pk, part_pk=None):
+    from .forms import ExternalPartForm
+    from .services import save_external_part
+    from .models import CRMOrderExternalPart
+    order = get_object_or_404(orders_for_user(request.user), pk=pk)
+    part = get_object_or_404(CRMOrderExternalPart, pk=part_pk, order=order, is_active=True) if part_pk else None
+    if request.method not in {"GET", "POST"}:
+        return HttpResponseNotAllowed(["GET", "POST"])
+    form = ExternalPartForm(request.POST if request.method == "POST" else None, initial={"name": part.name, "cost": part.cost} if part else None)
+    if request.method == "POST":
+        remove = request.POST.get("action") == "remove"
+        if remove or form.is_valid():
+            try:
+                save_external_part(order, author=request.user, part_id=part_pk, remove=remove, **({} if remove else form.cleaned_data))
+            except ValidationError as exc:
+                form.add_error(None, exc)
+            else:
+                messages.success(request, "Запчасть вне склада сохранена." if not remove else "Запчасть вне склада удалена.")
+                return redirect("crm:order_detail", pk=pk)
+    from notify_tg.services import client_has_telegram
+    return render(request, "crm/order_detail.html", {
+        "order": order, "external_part_form": form, "external_part_edit": part,
+        "work_form": WorkItemForm(), "comment_form": CommentForm(), "attachment_form": AttachmentForm(),
+        "status_choices": CRMOrder.Status.choices, "statuses": CRMOrder.Status.choices,
+        "employees": Employee.objects.filter(is_active=True),
+        "work_templates_data": list(CRMWorkTemplate.objects.filter(is_active=True).values("id", "name", "default_price")),
+        "client_telegram_linked": client_has_telegram(order.client.phone),
+    }, status=422 if request.method == "POST" else 200)
